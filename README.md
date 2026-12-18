@@ -55,6 +55,6 @@ TEST_RUNNER_SEIKAI_REPLAY_UDID="$SIMULATOR_ID" xcodebuild test -project Seikai.x
 
 ## License and credits
 
-[MIT](LICENSE) covers the client, original artwork and demo. Swift Package Manager fetches [TV Kit 0.3.25](https://github.com/Cufee/tv-kit/tree/0.3.25) (MIT) and the non-GPL [MPVKit 1.1.0-n9.0.2](https://github.com/mpvkit/MPVKit/tree/1.1.0-n9.0.2) product (LGPLv3). Their licenses still apply. Before distributing a binary, check notices, corresponding source and relinking requirements for MPVKit and its dependencies, including mpv and FFmpeg.
+[MIT](LICENSE) covers the client, original artwork and demo. Swift Package Manager fetches [TV Kit 0.3.26](https://github.com/Cufee/tv-kit/tree/0.3.26) (MIT) and the non-GPL [MPVKit 1.1.0-n9.0.2](https://github.com/mpvkit/MPVKit/tree/1.1.0-n9.0.2) product (LGPLv3). Their licenses still apply. Before distributing a binary, check notices, corresponding source and relinking requirements for MPVKit and its dependencies, including mpv and FFmpeg.
 
 Servers may supply episode images from [TVmaze](https://www.tvmaze.com/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). No third-party shows, images or media files are included.

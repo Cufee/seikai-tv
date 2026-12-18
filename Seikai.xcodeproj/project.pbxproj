@@ -1183,7 +1183,7 @@
 			repositoryURL = "https://github.com/Cufee/tv-kit.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.3.25;
+				version = 0.3.26;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
