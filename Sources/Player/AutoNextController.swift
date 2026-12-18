@@ -1,25 +1,21 @@
 import Foundation
 
-/// Distinguishes a verified natural end of audio/video playback from abnormal termination or user actions.
 /// An overlong subtitle can make the container last twice as long as its audio and video.
 public enum PlaybackEndReason: Equatable, Sendable {
     case none
-    /// Verified natural end of A/V streams (no network/demux error, not user-stopped, not seeked past end).
     case verifiedAudioVideoEnd
-    /// Network drop, HTTP read error, stall timeout, or demuxer error — must trigger recovery, never auto-next.
     case networkInterruption
-    /// Viewer explicitly stopped/exited playback — must never auto-advance or mark complete.
     case userStopped
-    /// Immediate end right after a manual seek past the end of A/V — must not falsely auto-advance or mark watched.
     case seekedPastEnd
+
+    var blocksCompletion: Bool {
+        switch self {
+        case .none, .verifiedAudioVideoEnd: false
+        case .networkInterruption, .userStopped, .seekedPastEnd: true
+        }
+    }
 }
 
-/// State machine for preloading and in-place next-episode advancement.
-/// 1. Triggers preload at >= 50% regardless of manual vs auto stream selection when a next episode exists.
-/// 2. Triggers auto-next at `(progress >= 0.92 && remaining <= 12s)` OR verified end of audio/video
-///    (even if player pauses at EOF or container duration is inflated by an overlong subtitle packet).
-/// 3. Refuses to auto-advance on network interruptions, user stops, or seeks past end.
-/// 4. Advances in-place inside the player instead of popping back to the anime entry screen.
 public struct AutoNextController: Sendable {
     public enum State: Equatable, Sendable {
         case idle
@@ -28,65 +24,31 @@ public struct AutoNextController: Sendable {
         case dismissed
     }
 
-    public struct StepEffect: Equatable, Sendable {
-        public var shouldPreloadNext: Bool = false
-        public var shouldAdvanceNow: Bool = false
-    }
-
-    public let preloadThreshold: Double
-    public let triggerProgressThreshold: Double
-    public let triggerRemainingSeconds: Double
-    public let countdownDurationSeconds: Int
-
     public private(set) var state: State = .idle
-    public private(set) var hasRequestedPreload = false
-    public private(set) var triggeredAtProgress: Double?
-    /// After the viewer skips back during the countdown, Up Next waits for the seek to be sent, then for
-    /// the player to leave the old end behind, then shows again only at the real end of the episode.
-    public enum Rewind: Equatable, Sendable {
-        case none
-        /// Skipped back; the seek hasn't been sent yet, so every update still describes the old position.
-        case awaitingSeek
-        /// The seek was sent; an end-of-file report may still be the old one until a position before it.
-        case awaitingClear
-        /// Back inside the episode: Up Next waits for a fresh end of the file.
-        case awaitingEnd
-    }
-    public private(set) var rewind = Rewind.none
 
-    public init(
-        preloadThreshold: Double = 0.50,
-        triggerProgressThreshold: Double = 0.92,
-        triggerRemainingSeconds: Double = 12.0,
-        countdownDurationSeconds: Int = 5
-    ) {
-        self.preloadThreshold = preloadThreshold
-        self.triggerProgressThreshold = triggerProgressThreshold
-        self.triggerRemainingSeconds = triggerRemainingSeconds
-        self.countdownDurationSeconds = countdownDurationSeconds
+    /// After a backward skip, ignore the old end until the seek is sent and playback leaves EOF.
+    private enum Rewind: Sendable {
+        case none, awaitingSeek, awaitingClear, awaitingEnd
     }
+    private var rewind = Rewind.none
 
     public mutating func resetForNewEpisode() {
         state = .idle
-        hasRequestedPreload = false
-        triggeredAtProgress = nil
         rewind = .none
     }
 
-    /// The viewer skipped back: stop a running countdown at once, and show Up Next again only at the end.
     public mutating func rewound() {
         guard case .countdown = state else { return }
         state = .idle
         rewind = .awaitingSeek
     }
 
-    /// The player was told to seek (the skip coalesces, so this comes a moment after `rewound()`).
+    /// A skip coalesces, so the seek comes a moment after `rewound()`.
     public mutating func seekSent() {
         if rewind == .awaitingSeek { rewind = .awaitingClear }
     }
 
-    /// The backward skip announced by `rewound()` never reached the player: nothing moved, so the end
-    /// that was reached still counts.
+    /// If the seek never reached the player, the end that was reached still counts.
     public mutating func rewindCancelled() {
         if rewind == .awaitingSeek { rewind = .none }
     }
@@ -95,136 +57,60 @@ public struct AutoNextController: Sendable {
         state = .dismissed
     }
 
-    public mutating func advanceImmediately() -> StepEffect {
-        state = .advancing
-        return StepEffect(shouldPreloadNext: false, shouldAdvanceNow: true)
-    }
-
     public mutating func update(
         currentTime: Double,
         duration: Double,
         isPaused: Bool,
         eofReached: Bool,
-        hasNextEpisode: Bool,
+        hasNextEpisode: @autoclosure () -> Bool,
         autoPlayEnabled: Bool,
         endReason: PlaybackEndReason = .none,
-        effectiveAudioVideoDuration: Double? = nil,
         isHeld: Bool = false
-    ) -> StepEffect {
-        var effect = StepEffect()
-        guard hasNextEpisode else { return effect }
-
-        // Never auto-advance on abnormal termination, explicit user stop, or seeking past end.
-        let blockedEnd = (endReason == .networkInterruption || endReason == .userStopped || endReason == .seekedPastEnd)
-        if blockedEnd {
-            if case .countdown = state {
-                state = .idle
-            }
-            return effect
+    ) {
+        if endReason.blocksCompletion {
+            if case .countdown = state { state = .idle }
+            return
         }
-
-        // Verified end of A/V tracks (either explicit or legacy eofReached with endReason == .none)
-        let verifiedEOF = (endReason == .verifiedAudioVideoEnd) || (endReason == .none && eofReached)
-
-        // Prefer true A/V track duration when smaller than a subtitle-inflated container duration.
-        let effectiveDuration: Double
-        if let avDur = effectiveAudioVideoDuration, avDur > 0 {
-            effectiveDuration = duration > 0 ? min(duration, avDur) : avDur
-        } else {
-            effectiveDuration = duration
-        }
-
-        let progress = effectiveDuration > 0 ? min(1.0, max(0.0, currentTime / effectiveDuration)) : (verifiedEOF ? 1.0 : 0.0)
-        let remaining = effectiveDuration > 0 ? max(0.0, effectiveDuration - currentTime) : 0.0
-
-        // 1. Preload next episode once we cross 50% (or at verified A/V end if inflated duration delayed preload)
-        if !hasRequestedPreload && (progress >= preloadThreshold || verifiedEOF) {
-            hasRequestedPreload = true
-            effect.shouldPreloadNext = true
-        }
-
-        guard autoPlayEnabled else { return effect }
-        if state == .dismissed || state == .advancing { return effect }
+        guard autoPlayEnabled, state != .dismissed, state != .advancing else { return }
+        let verifiedEOF = endReason == .verifiedAudioVideoEnd || eofReached
         switch rewind {
-        case .awaitingSeek:
-            return effect
+        case .awaitingSeek: return
         case .awaitingClear:
-            guard !verifiedEOF else { return effect }
+            guard !verifiedEOF else { return }
             rewind = .awaitingEnd
-        case .none, .awaitingEnd:
-            break
+        case .none, .awaitingEnd: break
         }
 
-        // 2. Trigger auto-next at near-end OR verified A/V end (even when container duration is subtitle-inflated
-        //    so progress appears to be ~50%, and even though players set isPaused = true at EOF).
-        let nearEnd = effectiveDuration > 0 && progress >= triggerProgressThreshold && remaining <= triggerRemainingSeconds
-        let shouldShowCountdown = verifiedEOF || (nearEnd && !isPaused && rewind == .none)
-
+        let progress = duration > 0 ? currentTime / duration : 0
         switch state {
         case .idle:
-            if shouldShowCountdown {
-                triggeredAtProgress = progress
-                if countdownDurationSeconds <= 0 {
-                    state = .advancing
-                    effect.shouldAdvanceNow = true
-                } else {
-                    state = .countdown(secondsRemaining: countdownDurationSeconds)
-                }
+            // Only look through the queue when a countdown could actually start.
+            let nearEnd = progress >= 0.92 && duration - currentTime <= 12
+            if verifiedEOF || (nearEnd && !isPaused && rewind == .none), hasNextEpisode() {
+                state = .countdown(secondsRemaining: 5)
             }
         case .countdown:
-            // Cancel countdown ONLY if user explicitly paused BEFORE verified EOF or scrubbed back. A held
-            // countdown (a panel open, or the player asking "Still Watching?", which pauses) stays.
-            if isPaused && !verifiedEOF && !isHeld {
-                state = .idle
-            } else if !verifiedEOF && effectiveDuration > 0 && progress < triggerProgressThreshold - 0.05 {
+            // Opening a panel or answering Still Watching can pause playback without cancelling Up Next.
+            if !verifiedEOF && ((isPaused && !isHeld) || (duration > 0 && progress < 0.87)) {
                 state = .idle
             }
-        case .advancing, .dismissed:
-            break
+        case .advancing, .dismissed: break
         }
-
-        return effect
     }
 
-    public mutating func tickCountdownSecond() -> StepEffect {
-        guard case .countdown(let sec) = state else { return StepEffect() }
-        if sec <= 1 {
-            state = .advancing
-            return StepEffect(shouldPreloadNext: false, shouldAdvanceNow: true)
-        } else {
-            state = .countdown(secondsRemaining: sec - 1)
-            return StepEffect()
-        }
+    /// True only on the tick that finishes the countdown.
+    public mutating func tickCountdownSecond() -> Bool {
+        guard case .countdown(let seconds) = state else { return false }
+        state = seconds == 1 ? .advancing : .countdown(secondsRemaining: seconds - 1)
+        return seconds == 1
     }
 }
 
-/// Watch continuity and AniList progress tracker:
-/// - Periodic continuity sync every 15 seconds + flush on pause/exit
-/// - Single-shot progress update at >= 85% completion OR verified end of audio/video tracks
-///   (handling subtitle-inflated container durations like 23:40 A/V vs 47:16.24 container)
-/// - Resume if saved position > 5s and < 90%
+/// Save periodically and once when the episode crosses the completion threshold.
 public struct ContinuityController: Sendable {
-    public struct Action: Equatable, Sendable {
-        public var shouldSyncContinuity: Bool = false
-        public var shouldMarkProgressComplete: Bool = false
-    }
-
-    public let syncIntervalSeconds: Double
-    public let completionThreshold: Double
-    public let resumeMaxFraction: Double
-
-    public private(set) var lastSyncWallTime: TimeInterval?
-    public private(set) var hasMarkedComplete = false
-
-    public init(
-        syncIntervalSeconds: Double = 15.0,
-        completionThreshold: Double = 0.85,
-        resumeMaxFraction: Double = 0.90
-    ) {
-        self.syncIntervalSeconds = syncIntervalSeconds
-        self.completionThreshold = completionThreshold
-        self.resumeMaxFraction = resumeMaxFraction
-    }
+    public let resumeMaxFraction = 0.90
+    private var lastSyncWallTime: TimeInterval?
+    private var hasMarkedComplete = false
 
     public mutating func resetForNewEpisode() {
         lastSyncWallTime = nil
@@ -233,52 +119,24 @@ public struct ContinuityController: Sendable {
 
     public func recommendedResumeTime(from item: ContinuityWatchHistoryItem?) -> Double {
         guard let item, item.duration > 0, item.currentTime > 5 else { return 0 }
-        let ratio = item.currentTime / item.duration
-        return ratio < resumeMaxFraction ? item.currentTime : 0
+        return item.currentTime / item.duration < resumeMaxFraction ? item.currentTime : 0
     }
 
-    public mutating func evaluate(
+    public mutating func shouldSave(
         currentTime: Double,
         duration: Double,
         nowWallTime: TimeInterval,
-        forceFlush: Bool = false,
-        endReason: PlaybackEndReason = .none,
-        effectiveAudioVideoDuration: Double? = nil
-    ) -> Action {
-        var action = Action()
-        let effectiveDuration: Double
-        if let avDur = effectiveAudioVideoDuration, avDur > 0 {
-            effectiveDuration = duration > 0 ? min(duration, avDur) : avDur
-        } else {
-            effectiveDuration = duration
-        }
-        guard effectiveDuration > 0 else { return action }
+        endReason: PlaybackEndReason = .none
+    ) -> Bool {
+        guard duration > 0 else { return false }
+        let due = lastSyncWallTime.map { nowWallTime - $0 >= 15 } ?? (currentTime >= 1)
+        if due { lastSyncWallTime = nowWallTime }
 
-        let progress = currentTime / effectiveDuration
-        let completedByVerifiedEnd = (endReason == .verifiedAudioVideoEnd && currentTime >= 1.0)
-        let blockedEnd = (endReason == .networkInterruption || endReason == .userStopped || endReason == .seekedPastEnd)
-
-        if !hasMarkedComplete && !blockedEnd && (progress >= completionThreshold || completedByVerifiedEnd) {
+        let verifiedEnd = endReason == .verifiedAudioVideoEnd && currentTime >= 1
+        if !hasMarkedComplete, !endReason.blocksCompletion, currentTime / duration >= 0.85 || verifiedEnd {
             hasMarkedComplete = true
-            action.shouldMarkProgressComplete = true
+            return true
         }
-
-        if forceFlush {
-            lastSyncWallTime = nowWallTime
-            action.shouldSyncContinuity = true
-            return action
-        }
-
-        if let last = lastSyncWallTime {
-            if nowWallTime - last >= syncIntervalSeconds {
-                lastSyncWallTime = nowWallTime
-                action.shouldSyncContinuity = true
-            }
-        } else if currentTime >= 1.0 {
-            lastSyncWallTime = nowWallTime
-            action.shouldSyncContinuity = true
-        }
-
-        return action
+        return due
     }
 }

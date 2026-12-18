@@ -451,7 +451,7 @@ public final class AppState {
     public func nextUpEpisode(mediaId: Int, entry: AnimeEntry?, episodes all: [AnimeEpisode], anime: BaseAnime? = nil) -> AnimeEpisode? {
         let show = entry?.media ?? anime
         guard !all.isEmpty else { return entry?.nextEpisode.flatMap { Self.hasAired($0, of: show) ? $0 : nil } }
-        let episodes = all.filter { Self.hasAired($0, of: show) }
+        let episodes = all.lazy.filter { Self.hasAired($0, of: show) }
         if let saved = continuityHistory["\(mediaId)"] {
             let finished = saved.duration > 0 && saved.currentTime / saved.duration >= continuity.resumeMaxFraction
             if !finished, let ep = episodes.first(where: { $0.episodeNumber == saved.episodeNumber }) {
@@ -471,8 +471,7 @@ public final class AppState {
 
     /// Seconds to resume from for an episode, or 0 to start from the beginning.
     public func resumePosition(mediaId: Int, episodeNumber: Int) -> Double {
-        guard let saved = library.episodeHistory["\(mediaId):\(episodeNumber)"] else { return 0 }
-        return continuity.recommendedResumeTime(from: saved)
+        continuity.recommendedResumeTime(from: library.episodeHistory["\(mediaId):\(episodeNumber)"])
     }
 
     /// Watched fraction (0…1) of the saved position for an episode.
@@ -485,24 +484,25 @@ public final class AppState {
     /// Minutes left in an episode that would resume (nil when playback would start from the beginning).
     public func minutesLeft(mediaId: Int, episodeNumber: Int) -> Int? {
         guard let saved = library.episodeHistory["\(mediaId):\(episodeNumber)"],
-              saved.duration > 60, resumePosition(mediaId: mediaId, episodeNumber: episodeNumber) > 0 else { return nil }
+              saved.duration > 60, continuity.recommendedResumeTime(from: saved) > 0 else { return nil }
         return max(1, Int(((saved.duration - saved.currentTime) / 60).rounded()))
     }
 
     public var previousEpisodeInQueue: AnimeEpisode? {
         guard let current = activeItem else { return nil }
-        return activeEpisodeQueue
-            .sorted { $0.episodeNumber < $1.episodeNumber }
-            .last { $0.episodeNumber < current.episodeNumber }
+        return activeEpisodeQueue.lazy
+            .filter { $0.episodeNumber < current.episodeNumber }
+            .max { $0.episodeNumber < $1.episodeNumber }
     }
 
     /// The episode after this one, if it has aired: Up Next, auto-play and Channel + never offer one
     /// that hasn't come out yet.
     public var nextEpisodeInQueue: AnimeEpisode? {
         guard let current = activeItem else { return nil }
-        return activeEpisodeQueue
-            .sorted { $0.episodeNumber < $1.episodeNumber }
-            .first { $0.episodeNumber > current.episodeNumber && hasAired($0) }
+        let show = activeAnime
+        return activeEpisodeQueue.lazy
+            .filter { $0.episodeNumber > current.episodeNumber && Self.hasAired($0, of: show) }
+            .min { $0.episodeNumber < $1.episodeNumber }
     }
 
     /// Whether an episode of the playing show is out. A downloaded file proves it, whatever the schedule
@@ -711,7 +711,7 @@ public final class AppState {
         }
     }
 
-    public func advanceToNextEpisodeInPlace(isAutomatic: Bool = false) async {
+    public func advanceToNextEpisodeInPlace() async {
         guard let anime = activeAnime, let episode = nextEpisodeInQueue, !isStartingStream else { return }
         lastAdvanceStartedAt = Date()
         await play(anime: anime, episode: episode, queue: activeEpisodeQueue)
@@ -801,11 +801,10 @@ public final class AppState {
                         }
                     }
                 }
-                if let confirmed = engine.confirmedTime {
-                    let duration = engine.displayDuration
-                    let action = self.continuity.evaluate(currentTime: confirmed, duration: duration,
-                        nowWallTime: now, endReason: engine.endReason)
-                    if action.shouldSyncContinuity || action.shouldMarkProgressComplete { self.savePosition() }
+                if let confirmed = engine.confirmedTime,
+                   self.continuity.shouldSave(currentTime: confirmed, duration: engine.displayDuration,
+                                              nowWallTime: now, endReason: engine.endReason) {
+                    self.savePosition()
                 }
                 let recovery = self.sourceRecovery.evaluate(now: now, currentTime: engine.currentTime,
                     status: engine.status, isPaused: engine.isPaused, isScrubbing: self.isUserScrubbing,
@@ -838,19 +837,11 @@ public final class AppState {
                     if failed { return }
                 }
                 let previous = self.autoNext.state
-                let effect = self.autoNext.update(currentTime: engine.currentTime, duration: engine.duration,
+                self.autoNext.update(currentTime: engine.currentTime, duration: engine.displayDuration,
                     isPaused: engine.isPaused || !engine.positionConfirmed || engine.status != .playing,
                     eofReached: engine.eofReached, hasNextEpisode: self.nextEpisodeInQueue != nil,
-                    autoPlayEnabled: self.autoPlayNextEnabled, endReason: engine.endReason,
-                    effectiveAudioVideoDuration: engine.effectiveAudioVideoDuration, isHeld: self.isAutoNextHeld)
+                    autoPlayEnabled: self.autoPlayNextEnabled, endReason: engine.endReason, isHeld: self.isAutoNextHeld)
                 if case .countdown = self.autoNext.state, previous == .idle { self.startAutoNextCountdownTimer() }
-                if effect.shouldAdvanceNow {
-                    Task { @MainActor in
-                        guard generation == self.playGeneration else { return }
-                        await self.advanceToNextEpisodeInPlace(isAutomatic: true)
-                    }
-                    return
-                }
             }
         }
     }
@@ -862,21 +853,16 @@ public final class AppState {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, !Task.isCancelled else { return }
-                guard generation == self.playGeneration, self.engine.endReason != .networkInterruption else { return }
+                guard generation == self.playGeneration, !self.engine.endReason.blocksCompletion else { return }
                 if self.isAutoNextHeld { continue }
-                let effect = self.autoNext.tickCountdownSecond()
-                if effect.shouldAdvanceNow {
+                if self.autoNext.tickCountdownSecond() {
                     Task { @MainActor in
-                        guard generation == self.playGeneration, self.engine.endReason != .networkInterruption else { return }
-                        await self.advanceToNextEpisodeInPlace(isAutomatic: true)
+                        guard generation == self.playGeneration, !self.engine.endReason.blocksCompletion else { return }
+                        await self.advanceToNextEpisodeInPlace()
                     }
                     return
                 }
-                if case .countdown = self.autoNext.state {
-                    continue
-                } else {
-                    return
-                }
+                guard case .countdown = self.autoNext.state else { return }
             }
         }
     }
