@@ -388,8 +388,8 @@ struct HeroView: View {
         .task(id: readyForFocus) {
             // Cached Home can arrive before tvOS accepts focus. Don't reclaim it after navigation.
             guard claimsFocus, readyForFocus else { return }
-            for _ in 0..<3 {
-                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            for delay in [0, 120, 120, 120] {
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 guard claimsFocus, focusedButton == nil, appState.selectedTab == .home,
                       !appState.isPlayerPresented else { return }
                 focusedButton = canPlay ? .play : .details
