@@ -1,0 +1,24 @@
+{
+  "originHash" : "1c7fc78ce0cc774c2d6be42016901a5971aa7299c958a37ad30c685848265c0d",
+  "pins" : [
+    {
+      "identity" : "mpvkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mpvkit/MPVKit",
+      "state" : {
+        "revision" : "98c3453e252922e3136422da3fbb2e341ed9edc8",
+        "version" : "1.1.0-n9.0.2"
+      }
+    },
+    {
+      "identity" : "tv-kit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Cufee/tv-kit.git",
+      "state" : {
+        "revision" : "1194f41bf12d5495941ee32ead4b05cc46344875",
+        "version" : "0.3.25"
+      }
+    }
+  ],
+  "version" : 3
+}

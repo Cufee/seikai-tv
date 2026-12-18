@@ -1,0 +1,872 @@
+import Foundation
+import SwiftUI
+
+public enum LoadPhase: Equatable, Sendable {
+    case idle
+    case loading
+    case loaded
+    case failed(String)
+}
+
+@MainActor
+@Observable
+public final class AppState {
+    // MARK: Connection
+
+    public private(set) var isConnected = false
+    public private(set) var didFinishLaunchConnect = false
+    private var grantCheck: Task<Void, Never>?
+    private var account: PairedAccount?
+    var accountName: String? { account?.name }
+    var storageError: String?
+    var serverHost: String { client.host }
+    public private(set) var signOutCount = 0
+    private var historyReadID = 0
+    private var appliedHistoryID = 0
+    public private(set) var library = LibrarySnapshot.empty
+    public var continuityHistory: ContinuityWatchHistory { library.continuity }
+    public var libraryPhase: LoadPhase = .idle
+    public var refreshError: String?
+    var detailError: String?
+    public let discovery = DiscoveryCatalog()
+    public let search = SearchCatalog()
+    public var continueWatchingEpisodes: [AnimeEpisode] { library.continueWatching }
+
+    public var unifiedLibraryLists: [LibraryCollectionList] { library.lists }
+
+    public nonisolated static let statusOrder = ["CURRENT", "PLANNING", "COMPLETED", "DROPPED"]
+
+    public nonisolated static func normalizedStatus(_ raw: String?) -> String {
+        switch (raw ?? "").uppercased() {
+        case "CURRENT", "WATCHING", "REPEATING": return "CURRENT"
+        case "PLANNING": return "PLANNING"
+        case "PAUSED": return "PAUSED"
+        case "COMPLETED": return "COMPLETED"
+        case "DROPPED": return "DROPPED"
+        default: return "CURRENT"
+        }
+    }
+
+    public static func statusTitle(_ status: String?) -> String {
+        switch normalizedStatus(status) {
+        case "CURRENT": return "Watching"
+        case "PLANNING": return "Planning"
+        case "PAUSED": return "Paused"
+        case "COMPLETED": return "Completed"
+        case "DROPPED": return "Dropped"
+        default: return "Library"
+        }
+    }
+
+    public func listEntry(for mediaId: Int) -> LibraryCollectionEntry? { library.entry(for: mediaId) }
+
+    // MARK: Player session (in-place episode switching)
+
+    public var activeItem: PlaybackItem?
+    public var activeEpisodeQueue: [AnimeEpisode] = []
+    public var activeAnime: BaseAnime?
+    /// The episode being started, shown on the loading screen before a stream URL exists.
+    public var pendingEpisode: AnimeEpisode?
+    public var isStartingStream = false
+    /// What the server last reported about the stream being started or played.
+    public var streamActivity = StreamActivity.loadingEpisodes
+    public var autoNext = AutoNextController()
+    public var continuity = ContinuityController()
+    public var sourceRecovery = StallRecoveryController()
+    public var metrics = PlaybackMetrics()
+    public var playerPresentationError: String?
+    private var skipRequest: SkipRequest? {
+        SkipRequest(playback: activeItem?.id, duration: engine.displayDuration,
+                    confirmed: engine.positionConfirmed, mode: skipMode)
+    }
+    private var loadedSkips: (request: SkipRequest, segments: [PlayerSkipSegment])?
+    var skipSegments: [PlayerSkipSegment] {
+        // The duration can change before the next monitor tick cancels the old request.
+        guard let loadedSkips, loadedSkips.request == skipRequest else { return [] }
+        return loadedSkips.segments
+    }
+
+    // Source selection & stall recovery state
+    public var availableSources: [Release] = []
+    public var isLoadingSources = false
+    public var sourcesError: String?
+    private(set) var activeSource: Release?
+    /// Transient chip message when automatic recovery switches or retries a source.
+    public var recoveryNotice: String?
+    /// Updated by `PlayerUIModel` so scrubbing never counts toward stall recovery.
+    public var isUserScrubbing = false
+    /// Updated by `PlayerUIModel` so automatic recovery pauses while the viewer browses sources.
+    public var isSourcePickerOpen = false
+
+    public var canChangeSource: Bool { activeAnime != nil && pendingEpisode != nil && !isStartingStream }
+
+    public var isPlayerPresented: Bool {
+        activeItem != nil || isStartingStream || playerPresentationError != nil
+    }
+
+    // MARK: Preferences (non-secret; `UserDefaults`)
+
+    public var autoPlayNextEnabled: Bool { didSet { Self.defaults.set(autoPlayNextEnabled, forKey: "pref.autoPlayNext") } }
+    var skipMode: SkipMode { didSet { Self.defaults.set(skipMode.rawValue, forKey: "pref.skipMode") } }
+    public var playbackRate: Float { didSet { Self.defaults.set(playbackRate, forKey: "pref.playbackRate") } }
+    public var stillWatchingLimit: Int { didSet { Self.defaults.set(stillWatchingLimit, forKey: "pref.stillWatchingLimit") } }
+    public var showPlaybackStatsOverlay: Bool { didSet { Self.defaults.set(showPlaybackStatsOverlay, forKey: "pref.statsOverlay") } }
+    public var channelChangesEpisode: Bool { didSet { Self.defaults.set(channelChangesEpisode, forKey: "pref.channelChangesEpisode") } }
+    public var colorKeysEnabled: Bool { didSet { Self.defaults.set(colorKeysEnabled, forKey: "pref.colorKeys") } }
+    public var playPauseStartsPlayback: Bool { didSet { Self.defaults.set(playPauseStartsPlayback, forKey: "pref.playPauseStarts") } }
+
+    private static let defaults = UserDefaults.standard
+
+    // MARK: Subsystems
+
+    /// The only place a concrete engine is named. Uses production libmpv (MPVKit) by default.
+    public let engine: any PlaybackEngine
+    public let buildProfile = BuildProfileInfo.loadCurrent()
+    private(set) var client = SeikaiClient()
+
+    private var monitorTask: Task<Void, Never>?
+    private var skipTask: Task<Void, Never>?
+    private var countdownTask: Task<Void, Never>?
+    /// True while a panel is open over the player: the Up Next countdown waits, so the next episode
+    /// doesn't start while the viewer is choosing one in the Episodes row.
+    public var isAutoNextHeld = false
+    private var playGeneration = 0
+    private var lastAdvanceStartedAt: Date?
+    private var startsFromBeginning = false
+    private var pendingResume: Double?
+    private var preparation: Task<Playback, Error>?
+    private var writer: PlaybackWriter?
+    private var closing: Task<Void, Never>?
+    private(set) var historyRefresh: Task<Void, Never>?
+
+    private var backgrounded = false
+    private var detailTabs: Set<AppTab> = []
+    public var selectedTab: AppTab = .home {
+        didSet { if selectedTab != oldValue { updateCatalogVisibility() } }
+    }
+    /// A show to open on Home once the library loads after a `seikai://` link.
+    public var debugDetailMediaId: Int?
+
+    /// Opens `seikai://episode?media=<AniList id>&ep=<n>` (or `seikai://show?media=<id>`): the show's page
+    /// on Home, which starts on Resume for the episode in progress. Returns false for any other link.
+    @discardableResult
+    public func open(url: URL) -> Bool {
+        guard url.scheme == "seikai", url.host == "episode" || url.host == "show",
+              let media = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "media" })?.value.flatMap(Int.init) else { return false }
+        // Also a player showing only an error: the link's page must not open under it.
+        if isPlayerPresented { closePlayer() }
+        selectedTab = .home
+        debugDetailMediaId = media
+        return true
+    }
+
+    /// The show a pending `debugDetailMediaId` names: from what is loaded, else from the server, since a
+    /// link can name a show Home doesn't list. Nil until connected or when the server doesn't know it.
+    public func showForPendingLink() async -> BaseAnime? {
+        guard let id = debugDetailMediaId, isConnected else { return nil }
+        let loaded = continueWatchingEpisodes.compactMap(\.baseAnime) + library.allMedia
+            + discovery.shelves.flatMap(\.items)
+        if let anime = loaded.first(where: { $0.id == id }) { return anime }
+        return await loadAnimeEntry(mediaId: id).0?.media
+    }
+
+    public enum AppTab: String, Hashable {
+        case home, library, discover, settings, search
+    }
+
+    public init() {
+        let d = Self.defaults
+        autoPlayNextEnabled = d.object(forKey: "pref.autoPlayNext") as? Bool ?? true
+        skipMode = SkipMode(defaults: d)
+        playbackRate = d.object(forKey: "pref.playbackRate") as? Float ?? 1.0
+        stillWatchingLimit = d.object(forKey: "pref.stillWatchingLimit") as? Int ?? 3
+        showPlaybackStatsOverlay = d.object(forKey: "pref.statsOverlay") as? Bool ?? false
+        channelChangesEpisode = d.object(forKey: "pref.channelChangesEpisode") as? Bool ?? true
+        colorKeysEnabled = d.object(forKey: "pref.colorKeys") as? Bool ?? true
+        playPauseStartsPlayback = d.object(forKey: "pref.playPauseStarts") as? Bool ?? true
+
+        let engine = MPVPlaybackEngine()
+        self.engine = engine
+        engine.setRate(playbackRate)
+        // Titles already on hand, for search while a word is still being typed (AniList needs whole words).
+        search.localTitles = { [weak self] in
+            guard let self else { return [] }
+            return self.continueWatchingEpisodes.compactMap(\.baseAnime) + self.library.allMedia
+                + self.discovery.shelves.flatMap(\.items)
+        }
+        engine.onPositionChange = { [weak self] in self?.savePosition() }
+        engine.onUnauthorized = { [weak self] in self?.signOut() }
+    }
+
+    public func handleLaunchArgumentsIfNeeded() async {
+        guard !didFinishLaunchConnect, NSClassFromString("XCTestCase") == nil else { return }
+        defer { didFinishLaunchConnect = true }
+        await restoreAccount()
+    }
+
+    func restoreAccount() async {
+        do {
+            let account = try KeychainStore.load()
+            storageError = nil
+            guard let account, account.grant.expiresAt > .now else {
+                signOut()
+                return
+            }
+            await connect(account)
+        } catch {
+            storageError = error.localizedDescription
+        }
+    }
+
+    func pair(_ account: PairedAccount) async throws {
+        try KeychainStore.save(account)
+        await connect(account)
+    }
+
+    private func connect(_ account: PairedAccount) async {
+        self.account = account
+        client = SeikaiClient(grant: account.grant) { [weak self] deviceID in
+            guard self?.account?.grant.deviceId == deviceID else { return }
+            self?.signOut()
+        }
+        ImagePipeline.shared = ImagePipeline(client: client)
+        isConnected = true
+        watchGrant()
+        await refreshAll()
+        guard isConnected else { return }
+        updateCatalogVisibility()
+        engine.warmup()
+    }
+
+    public func signOut() {
+        signOutCount += 1
+        grantCheck?.cancel()
+        isConnected = false
+        do { try KeychainStore.delete() }
+        catch { storageError = error.localizedDescription }
+        closePlayer()
+        historyRefresh = nil
+        for edit in listEdits.values { edit.task.cancel() }
+        listEdits = [:]
+        account = nil
+        client = SeikaiClient()
+        ImagePipeline.shared = ImagePipeline()
+        library = .empty
+        libraryPhase = .idle
+        refreshError = nil
+        detailError = nil
+        detailTabs = []
+        selectedTab = .home
+        debugDetailMediaId = nil
+        discovery.reset()
+        search.reset()
+    }
+
+    // A paused video can be entirely buffered. Check access even when no more ranges are needed.
+    private func watchGrant() {
+        grantCheck?.cancel()
+        grantCheck = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                guard let self, self.isConnected else { return }
+                await self.refreshAll()
+            }
+        }
+    }
+
+    func finishForTermination() async {
+        playGeneration += 1
+        grantCheck?.cancel()
+        finishPlayback()
+        guard let closing else { return }
+        await closing.value
+        await refreshAll()
+    }
+
+    public func handleScenePhase(_ phase: ScenePhase) {
+        if phase == .background {
+            backgrounded = true
+            grantCheck?.cancel()
+            discovery.pause()
+            search.pause()
+            savePosition()
+            engine.setBackgrounded(true)
+            NowPlayingCoordinator.shared.setBackgrounded(true)
+            if let writer {
+                Task { [client] in
+                    await writer.flush()
+                    guard client === self.client else { return }
+                    await self.refreshAll()
+                }
+            }
+        } else if phase == .active {
+            backgrounded = false
+            engine.setBackgrounded(false)
+            NowPlayingCoordinator.shared.setBackgrounded(false)
+            guard isConnected else { return }
+            watchGrant()
+            updateCatalogVisibility()
+            Task { await refreshAll() }
+        }
+    }
+
+    func showDetails(_ visible: Bool, in tab: AppTab) {
+        if visible { detailTabs.insert(tab) } else { detailTabs.remove(tab) }
+        if tab == selectedTab { updateCatalogVisibility() }
+    }
+
+    var catalogVisible: Bool {
+        isConnected && !backgrounded && !isPlayerPresented && !detailTabs.contains(selectedTab)
+    }
+
+    private func updateCatalogVisibility() {
+        guard catalogVisible else {
+            search.pause()
+            discovery.pause()
+            return
+        }
+        if selectedTab == .search { search.resume(using: client) } else { search.pause() }
+        switch selectedTab {
+        case .home, .search: discovery.load(using: client, homeOnly: true)
+        case .discover: discovery.load(using: client)
+        default: discovery.pause()
+        }
+    }
+
+    public func refreshAll() async {
+        guard isConnected else { return }
+        guard let account, account.grant.expiresAt > .now else { signOut(); return }
+        let client = client
+        historyReadID += 1
+        let read = historyReadID
+        if libraryPhase != .loaded { libraryPhase = .loading }
+        do {
+            let snapshot = try await client.home()
+            // A later read still in flight must not hide the post-playback bookmark.
+            guard client === self.client, read > appliedHistoryID else { return }
+            appliedHistoryID = read
+            library = snapshot
+            libraryPhase = .loaded
+            refreshError = nil
+        } catch {
+            guard client === self.client, read == historyReadID else { return }
+            let message = SeikaiClientError.viewerMessage(for: error, host: client.host)
+            if libraryPhase == .loaded { refreshError = message }
+            else { libraryPhase = .failed(message) }
+        }
+    }
+
+    /// Loads Discover's rows unless fresh ones are already here. `force` retries after a failure.
+    public func loadDiscovery(force: Bool = false) {
+        guard isConnected else { return }
+        discovery.load(using: client, force: force)
+    }
+
+    /// Asks again for the rows of one Discover category that are not on screen.
+    public func reloadDiscovery(_ category: DiscoverCategory) {
+        guard isConnected else { return }
+        discovery.reload(category, using: client)
+    }
+
+    public func loadSeasonArchive(_ season: AnimeSeason) async {
+        guard isConnected else { return }
+        await discovery.loadArchive(season, using: client)
+    }
+
+    public func setSearchQuery(_ query: String) {
+        search.setQuery(query, using: client)
+    }
+
+    public func toggleSearchGenre(_ genre: String) {
+        search.toggleGenre(genre, using: client)
+    }
+
+    public func setSearchSort(_ sort: SearchSort) {
+        search.setSort(sort, using: client)
+    }
+
+    public func loadMoreSearchResults() {
+        search.loadMore(using: client)
+    }
+
+    public func retrySearch() {
+        search.retry(using: client)
+    }
+
+    public func clearSearchFilters(includeQuery: Bool = true) {
+        search.clearFilters(includeQuery: includeQuery, using: client)
+    }
+
+    private var listEdits: [Int: (id: UUID, status: String?, task: Task<Void, Never>)] = [:]
+
+    func listStatus(for mediaId: Int) -> String? {
+        if let edit = listEdits[mediaId] { return edit.status }
+        return listEntry(for: mediaId)?.listData?.status
+    }
+
+    /// A cold add may need to fetch details and retry before a subsequent remove can run.
+    func setListStatus(mediaId: Int, status: String?) {
+        guard isConnected else { return }
+        let id = UUID()
+        let previous = listEdits[mediaId]?.task
+        let task = Task { [client] in
+            await previous?.value
+            guard self.client === client, !Task.isCancelled else { return }
+            defer { if listEdits[mediaId]?.id == id { listEdits[mediaId] = nil } }
+            do {
+                try await client.setListStatus(mediaId: mediaId, status: status)
+                guard self.client === client else { return }
+                await refreshAll()
+            } catch {
+                guard self.client === client else { return }
+                refreshError = SeikaiClientError.viewerMessage(for: error, host: client.host)
+            }
+        }
+        listEdits[mediaId] = (id, status, task)
+    }
+
+    public func loadAnimeEntry(mediaId: Int) async -> (AnimeEntry?, [AnimeEpisode]) {
+        let client = client
+        detailError = nil
+        do {
+            let detail = try await client.show(mediaId)
+            guard client === self.client else { return (nil, []) }
+            return detail
+        } catch {
+            if client === self.client, !Task.isCancelled {
+                detailError = SeikaiClientError.viewerMessage(for: error, host: client.host)
+            }
+            return (nil, [])
+        }
+    }
+
+    /// The episode Play starts: the one in progress, else the next one. Never one that hasn't aired.
+    public func nextUpEpisode(mediaId: Int, entry: AnimeEntry?, episodes all: [AnimeEpisode], anime: BaseAnime? = nil) -> AnimeEpisode? {
+        let show = entry?.media ?? anime
+        guard !all.isEmpty else { return entry?.nextEpisode.flatMap { Self.hasAired($0, of: show) ? $0 : nil } }
+        let episodes = all.filter { Self.hasAired($0, of: show) }
+        if let saved = continuityHistory["\(mediaId)"] {
+            let finished = saved.duration > 0 && saved.currentTime / saved.duration >= continuity.resumeMaxFraction
+            if !finished, let ep = episodes.first(where: { $0.episodeNumber == saved.episodeNumber }) {
+                return ep
+            }
+            if finished, let ep = episodes.first(where: { $0.episodeNumber > saved.episodeNumber }) {
+                return ep
+            }
+        }
+        if let next = entry?.nextEpisode,
+           let ep = episodes.first(where: { $0.episodeNumber == next.episodeNumber }) {
+            return ep
+        }
+        let watched = entry?.listData?.progress ?? listEntry(for: mediaId)?.listData?.progress ?? 0
+        return episodes.first(where: { $0.episodeNumber > watched }) ?? episodes.first
+    }
+
+    /// Seconds to resume from for an episode, or 0 to start from the beginning.
+    public func resumePosition(mediaId: Int, episodeNumber: Int) -> Double {
+        guard let saved = library.episodeHistory["\(mediaId):\(episodeNumber)"] else { return 0 }
+        return continuity.recommendedResumeTime(from: saved)
+    }
+
+    /// Watched fraction (0…1) of the saved position for an episode.
+    public func watchedFraction(mediaId: Int, episodeNumber: Int) -> Double? {
+        guard let saved = library.episodeHistory["\(mediaId):\(episodeNumber)"],
+              saved.duration > 0, saved.currentTime > 5 else { return nil }
+        return min(1, max(0, saved.currentTime / saved.duration))
+    }
+
+    /// Minutes left in an episode that would resume (nil when playback would start from the beginning).
+    public func minutesLeft(mediaId: Int, episodeNumber: Int) -> Int? {
+        guard let saved = library.episodeHistory["\(mediaId):\(episodeNumber)"],
+              saved.duration > 60, resumePosition(mediaId: mediaId, episodeNumber: episodeNumber) > 0 else { return nil }
+        return max(1, Int(((saved.duration - saved.currentTime) / 60).rounded()))
+    }
+
+    public var previousEpisodeInQueue: AnimeEpisode? {
+        guard let current = activeItem else { return nil }
+        return activeEpisodeQueue
+            .sorted { $0.episodeNumber < $1.episodeNumber }
+            .last { $0.episodeNumber < current.episodeNumber }
+    }
+
+    /// The episode after this one, if it has aired: Up Next, auto-play and Channel + never offer one
+    /// that hasn't come out yet.
+    public var nextEpisodeInQueue: AnimeEpisode? {
+        guard let current = activeItem else { return nil }
+        return activeEpisodeQueue
+            .sorted { $0.episodeNumber < $1.episodeNumber }
+            .first { $0.episodeNumber > current.episodeNumber && hasAired($0) }
+    }
+
+    /// Whether an episode of the playing show is out. A downloaded file proves it, whatever the schedule
+    /// says; otherwise the show's next airing episode bounds it, and counts as out once its time passes
+    /// (data loaded before it aired would otherwise hide it).
+    public func hasAired(_ episode: AnimeEpisode) -> Bool { Self.hasAired(episode, of: activeAnime) }
+
+    /// The same for any show's episode, such as on its detail page.
+    public static func hasAired(_ episode: AnimeEpisode, of anime: BaseAnime?) -> Bool {
+        if episode.localFile != nil { return true }
+        var aired = anime?.airedEpisodeCount ?? .max
+        var scheduledHasAired = false
+        if let next = anime?.nextAiringEpisode, let number = next.episode,
+           let airingAt = next.airingAt, Date(timeIntervalSince1970: TimeInterval(airingAt)) <= .now {
+            aired = max(aired, number)
+            scheduledHasAired = true
+        }
+        // A show that hasn't started lists placeholders for its planned episodes; none is out until
+        // its scheduled airing passes.
+        if anime?.status == "NOT_YET_RELEASED", !scheduledHasAired { return false }
+        return episode.episodeNumber <= aired
+    }
+
+    /// When an episode that hasn't aired is due: "Airs Tue 3:30 PM" for the scheduled one, else nil.
+    public func airingLabel(_ episode: AnimeEpisode) -> String? { Self.airingLabel(episode, of: activeAnime) }
+
+    public static func airingLabel(_ episode: AnimeEpisode, of anime: BaseAnime?) -> String? {
+        guard let next = anime?.nextAiringEpisode, next.episode == episode.episodeNumber,
+              let airingAt = next.airingAt else { return nil }
+        let date = Date(timeIntervalSince1970: TimeInterval(airingAt))
+        return "Airs " + date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+
+    public func jumpToEpisodeNumber(_ number: Int) async {
+        guard let anime = activeAnime,
+              let ep = activeEpisodeQueue.first(where: { $0.episodeNumber == number }), hasAired(ep),
+              let current = activeItem, !isStartingStream else { return }
+        guard number != current.episodeNumber else { return }
+        await play(anime: anime, episode: ep, queue: activeEpisodeQueue)
+    }
+
+    /// What Channel − does now: the previous episode in the first 10 s, else restart this one (nil).
+    /// The confirmation's label and the action both read this, so they can't disagree.
+    public var previousEpisodeTarget: AnimeEpisode? {
+        engine.currentTime > 10 ? nil : previousEpisodeInQueue
+    }
+
+    public func previousEpisodeOrRestart() async {
+        guard let prev = previousEpisodeTarget else {
+            engine.seek(to: 0)
+            return
+        }
+        await jumpToEpisodeNumber(prev.episodeNumber)
+    }
+
+    public func setPlaybackRate(_ rate: Float) {
+        playbackRate = rate
+        engine.setRate(rate)
+    }
+
+    // MARK: - Playback & In-Place Next Episode
+
+    public func play(anime: BaseAnime, episode: AnimeEpisode? = nil, queue: [AnimeEpisode]? = nil,
+                     fromBeginning: Bool = false) async {
+        guard isConnected, !isStartingStream else { return }
+        playGeneration += 1
+        let generation = playGeneration
+        isStartingStream = true
+        finishPlayback()
+        startsFromBeginning = fromBeginning
+        pendingResume = fromBeginning ? 0 : nil
+        activeAnime = anime
+        pendingEpisode = episode
+        activeEpisodeQueue = queue ?? []
+        activeSource = nil
+        availableSources = []
+        isLoadingSources = false
+        sourcesError = nil
+        recoveryNotice = nil
+        playerPresentationError = nil
+        streamActivity = .loadingEpisodes
+        sourceRecovery.resetForNewEpisode()
+        updateCatalogVisibility()
+        await closing?.value
+        guard generation == playGeneration else { return }
+        if activeEpisodeQueue.isEmpty {
+            let (entry, episodes) = await loadAnimeEntry(mediaId: anime.id)
+            guard generation == playGeneration else { return }
+            activeEpisodeQueue = episodes
+            activeAnime = entry?.media ?? anime
+        }
+        let target = episode?.episodeNumber ?? nextUpEpisode(mediaId: anime.id, entry: nil,
+            episodes: activeEpisodeQueue, anime: activeAnime)?.episodeNumber
+        guard let selected = activeEpisodeQueue.first(where: { $0.episodeNumber == target }), hasAired(selected) else {
+            playerPresentationError = detailError ?? "This episode isn’t available yet."
+            isStartingStream = false
+            return
+        }
+        pendingEpisode = selected
+        streamActivity = .findingRelease
+        await loadSourcesForCurrentEpisode()
+        guard generation == playGeneration else { return }
+        guard let source = availableSources.first else {
+            playerPresentationError = sourcesError ?? "No releases found for this episode."
+            isStartingStream = false
+            return
+        }
+        await open(source, position: fromBeginning ? 0 : nil)
+    }
+
+    public func loadSourcesForCurrentEpisode() async {
+        guard !isLoadingSources, let anime = activeAnime, let episode = pendingEpisode else { return }
+        let generation = playGeneration
+        isLoadingSources = true
+        sourcesError = nil
+        do {
+            let items = try await client.releases("\(anime.id):\(episode.episodeNumber)")
+            guard generation == playGeneration else { return }
+            availableSources = items
+            if let current = items.first(where: isCurrentSource) { activeSource = current }
+        } catch {
+            guard generation == playGeneration else { return }
+            sourcesError = SeikaiClientError.viewerMessage(for: error, host: client.host)
+        }
+        isLoadingSources = false
+    }
+
+    func isCurrentSource(_ source: Release) -> Bool { source.id == activeSource?.id }
+
+    func switchToSource(_ source: Release, manual: Bool) async {
+        guard canChangeSource, let source = availableSources.first(where: { $0.id == source.id })
+            ?? (isCurrentSource(source) ? activeSource : nil) else { return }
+        let position = activeItem == nil ? pendingResume : (engine.confirmedTime ?? pendingResume)
+        playGeneration += 1
+        isStartingStream = true
+        isLoadingSources = false
+        playerPresentationError = nil
+        finishPlayback()
+        if manual { sourceRecovery.recordManualSelection() }
+        await open(source, position: position)
+    }
+
+    private func open(_ source: Release, position: Double?) async {
+        guard let anime = activeAnime, let episode = pendingEpisode else { return }
+        let generation = playGeneration
+        let client = client
+        let episodeID = "\(anime.id):\(episode.episodeNumber)"
+        let began = Date()
+        activeSource = source
+        pendingResume = position
+        streamActivity = .preparing
+        do {
+            let task = Task { try await client.start(episodeID, source: source) }
+            preparation = task
+            let playback = try await task.value
+            guard generation == playGeneration else {
+                try? await client.stop(playback.id)
+                return
+            }
+            guard playback.sourceId == source.id, let url = try? SeikaiClient.resolve(playback.url) else {
+                try? await client.stop(playback.id)
+                throw SeikaiClientError.unavailable("Seikai returned an invalid playback address.")
+            }
+            let saved = Double(playback.positionMs) / 1000
+            let resume = position ?? (saved > 5 ? saved : 0)
+            pendingResume = resume
+            preparation = nil
+            sourceRecovery.finishRecoveryAttempt()
+            let item = PlaybackItem(id: playback.id, mediaId: anime.id, animeTitle: anime.displayTitle,
+                episodeNumber: episode.episodeNumber, episodeTitle: episode.resolvedTitle ?? "Episode \(episode.episodeNumber)",
+                url: url, headers: client.headers, resumeTime: resume)
+            writer = PlaybackWriter(client: client, playback: playback.id, episode: episodeID)
+            autoNext.resetForNewEpisode()
+            continuity.resetForNewEpisode()
+            metrics.urlResolutionMs = Int(Date().timeIntervalSince(began) * 1000)
+            metrics.startupTTFFMs = nil
+            activeItem = item
+            isStartingStream = false
+            engine.setRate(playbackRate)
+            engine.load(url: item.url, headers: item.headers, startTime: item.resumeTime)
+            startPlaybackMonitor()
+        } catch {
+            guard generation == playGeneration else { return }
+            if let alternative = availableSources.first(where: { !isCurrentSource($0) }),
+               sourceRecovery.failoverAfterFailedStart(resumeAt: position ?? 0) != .none {
+                recoveryNotice = "Trying \(alternative.title)"
+                await open(alternative, position: position)
+                return
+            }
+            isStartingStream = false
+            playerPresentationError = SeikaiClientError.viewerMessage(for: error, host: client.host)
+        }
+    }
+
+    func retryLastPlay() async {
+        guard let anime = activeAnime, !isStartingStream else { return }
+        if let activeSource, activeItem != nil || pendingResume != nil || sourceRecovery.isManuallySelectedSource {
+            await switchToSource(activeSource, manual: sourceRecovery.isManuallySelectedSource)
+        } else {
+            await play(anime: anime, episode: pendingEpisode, queue: activeEpisodeQueue, fromBeginning: startsFromBeginning)
+        }
+    }
+
+    public func advanceToNextEpisodeInPlace(isAutomatic: Bool = false) async {
+        guard let anime = activeAnime, let episode = nextEpisodeInQueue, !isStartingStream else { return }
+        lastAdvanceStartedAt = Date()
+        await play(anime: anime, episode: episode, queue: activeEpisodeQueue)
+    }
+
+    private func savePosition() {
+        guard let writer, let confirmed = engine.confirmedTime else { return }
+        writer.save(position: confirmed, duration: engine.displayDuration,
+                    ended: engine.endReason == .verifiedAudioVideoEnd)
+    }
+
+    private func finishPlayback() {
+        preparation?.cancel()
+        preparation = nil
+        monitorTask?.cancel()
+        skipTask?.cancel()
+        skipTask = nil
+        loadedSkips = nil
+        countdownTask?.cancel()
+        savePosition()
+        if let writer {
+            let latest = writer.finish()
+            closing = Task { [closing] in
+                await closing?.value
+                await latest.value
+            }
+            self.writer = nil
+        }
+        if activeItem != nil { engine.stop() }
+        activeItem = nil
+    }
+
+    public func closePlayer() {
+        pendingResume = nil
+        playGeneration += 1
+        finishPlayback()
+        activeAnime = nil
+        pendingEpisode = nil
+        activeEpisodeQueue = []
+        availableSources = []
+        activeSource = nil
+        sourcesError = nil
+        isLoadingSources = false
+        isStartingStream = false
+        playerPresentationError = nil
+        recoveryNotice = nil
+        isUserScrubbing = false
+        isSourcePickerOpen = false
+        isAutoNextHeld = false
+        lastAdvanceStartedAt = nil
+        sourceRecovery.resetForNewEpisode()
+        guard isConnected else { closing = nil; return }
+        updateCatalogVisibility()
+        historyRefresh = Task { [weak self, client, closing] in
+            await closing?.value
+            guard let self, self.client === client else { return }
+            await self.refreshAll()
+        }
+    }
+
+    private func startPlaybackMonitor() {
+        monitorTask?.cancel()
+        let generation = playGeneration
+        monitorTask = Task { [weak self] in
+            var requested: SkipRequest?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, generation == self.playGeneration, !Task.isCancelled else { return }
+                let engine = self.engine
+                if let ttff = engine.ttffMs, self.metrics.startupTTFFMs == nil {
+                    self.metrics.startupTTFFMs = ttff
+                    if let started = self.lastAdvanceStartedAt {
+                        self.metrics.lastNextTransitionMs = Int(Date().timeIntervalSince(started) * 1000)
+                        self.lastAdvanceStartedAt = nil
+                    }
+                }
+                let now = Date().timeIntervalSince1970
+                if requested != self.skipRequest {
+                    requested = self.skipRequest
+                    self.skipTask?.cancel()
+                    self.loadedSkips = nil
+                    if let requested {
+                        self.skipTask = Task { [weak self, client = self.client] in
+                            let segments = await client.skipSegments(playback: requested.playback, durationMs: requested.durationMs)
+                            guard !Task.isCancelled, self?.skipRequest == requested else { return }
+                            self?.loadedSkips = (requested, segments)
+                        }
+                    }
+                }
+                if let confirmed = engine.confirmedTime {
+                    let duration = engine.displayDuration
+                    let action = self.continuity.evaluate(currentTime: confirmed, duration: duration,
+                        nowWallTime: now, endReason: engine.endReason)
+                    if action.shouldSyncContinuity || action.shouldMarkProgressComplete { self.savePosition() }
+                }
+                let recovery = self.sourceRecovery.evaluate(now: now, currentTime: engine.currentTime,
+                    status: engine.status, isPaused: engine.isPaused, isScrubbing: self.isUserScrubbing,
+                    isSeeking: engine.isSeeking, eofReached: engine.eofReached, bufferingPercent: engine.bufferingPercent,
+                    hasActiveDownloadSpeed: false, supportsSourceSwitching: !self.isSourcePickerOpen)
+                let failed: Bool
+                if case .failed = engine.status { failed = true } else { failed = false }
+                if failed {
+                    self.countdownTask?.cancel()
+                    self.autoNext.resetForNewEpisode()
+                    if self.isSourcePickerOpen { continue }
+                }
+                if failed || recovery != .none {
+                    let action = failed ? self.sourceRecovery.failoverAfterFailedStart(resumeAt: self.sourceRecovery.lastConfirmedPlayhead) : recovery
+                    let replacement: Release?
+                    switch action {
+                    case .retryCurrentSource: replacement = self.activeSource
+                    case .switchToAlternativeSource: replacement = self.availableSources.first { !self.isCurrentSource($0) }
+                    default: replacement = nil
+                    }
+                    if let replacement {
+                        self.recoveryNotice = "Trying \(replacement.title)"
+                        Task { @MainActor in
+                            guard generation == self.playGeneration else { return }
+                            await self.switchToSource(replacement, manual: false)
+                        }
+                        return
+                    }
+                    self.sourceRecovery.finishRecoveryAttempt(exhausted: true)
+                    if failed { return }
+                }
+                let previous = self.autoNext.state
+                let effect = self.autoNext.update(currentTime: engine.currentTime, duration: engine.duration,
+                    isPaused: engine.isPaused || !engine.positionConfirmed || engine.status != .playing,
+                    eofReached: engine.eofReached, hasNextEpisode: self.nextEpisodeInQueue != nil,
+                    autoPlayEnabled: self.autoPlayNextEnabled, endReason: engine.endReason,
+                    effectiveAudioVideoDuration: engine.effectiveAudioVideoDuration, isHeld: self.isAutoNextHeld)
+                if case .countdown = self.autoNext.state, previous == .idle { self.startAutoNextCountdownTimer() }
+                if effect.shouldAdvanceNow {
+                    Task { @MainActor in
+                        guard generation == self.playGeneration else { return }
+                        await self.advanceToNextEpisodeInPlace(isAutomatic: true)
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    private func startAutoNextCountdownTimer() {
+        let generation = playGeneration
+        countdownTask?.cancel()
+        countdownTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled else { return }
+                guard generation == self.playGeneration, self.engine.endReason != .networkInterruption else { return }
+                if self.isAutoNextHeld { continue }
+                let effect = self.autoNext.tickCountdownSecond()
+                if effect.shouldAdvanceNow {
+                    Task { @MainActor in
+                        guard generation == self.playGeneration, self.engine.endReason != .networkInterruption else { return }
+                        await self.advanceToNextEpisodeInPlace(isAutomatic: true)
+                    }
+                    return
+                }
+                if case .countdown = self.autoNext.state {
+                    continue
+                } else {
+                    return
+                }
+            }
+        }
+    }
+}

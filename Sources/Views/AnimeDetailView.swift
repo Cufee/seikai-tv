@@ -1,0 +1,365 @@
+import SwiftUI
+
+struct AnimeDetailView: View {
+    @Environment(AppState.self) private var appState
+    let anime: BaseAnime
+
+    @State private var entry: AnimeEntry?
+    @State private var episodes: [AnimeEpisode] = []
+    @State private var phase: LoadPhase = .loading
+    @State private var selectedRange = 0
+    @State private var didPickInitialRange = false
+    @State private var showSynopsis = false
+    @State private var scrolledEpisode: AnimeEpisode.ID?
+    @State private var retryCount = 0
+    @FocusState private var focus: FocusTarget?
+    @State private var lastFocus: FocusTarget?
+    @State private var didClaimFocus = false
+
+    private enum FocusTarget: Hashable {
+        case play, list, synopsis, episode(Int)
+    }
+
+    private var show: BaseAnime { entry?.media ?? anime }
+
+    private var nextUp: AnimeEpisode? {
+        appState.nextUpEpisode(mediaId: anime.id, entry: entry, episodes: episodes, anime: show)
+    }
+
+    private var listStatus: String? { appState.listStatus(for: anime.id) }
+
+    /// Long shows are split into pages so a row never holds more than `chunk` cards.
+    private var ranges: [Range<Int>] {
+        let count = episodes.count
+        let chunk = count <= 150 ? 25 : (count <= 500 ? 50 : 100)
+        guard count > chunk + 5 else { return [0..<count] }
+        return stride(from: 0, to: count, by: chunk).map { $0..<min($0 + chunk, count) }
+    }
+
+    private var visibleEpisodes: ArraySlice<AnimeEpisode> {
+        guard ranges.indices.contains(selectedRange) else { return episodes[...] }
+        return episodes[ranges[selectedRange]]
+    }
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 30) {
+                header
+                episodesSection
+            }
+            .padding(.bottom, 80)
+        }
+        .scrollIndicators(.never)
+        .ignoresSafeArea(edges: [.top, .horizontal])
+        .background(Theme.canvas.ignoresSafeArea())
+        .hidesTabBar()
+        #if os(tvOS)
+        // tvOS only: on the Mac it re-applied whenever the binding passed through nil, so Right in the
+        // episode row went up to Play. The Mac starts on Play through the task below.
+        .defaultFocus($focus, nextUp == nil ? .list : .play)
+        #endif
+        .onChange(of: focus) { _, newValue in
+            // Coming back up from the episode row lands on the play button, not whichever control is
+            // nearest. Focus passes through nil between sections, so compare with the last real target.
+            guard let newValue else { return }
+            // Down from the synopsis lands on it too, not on whichever button sits under the text.
+            let fromBelow: Bool = if case .episode = lastFocus { true } else { false }
+            if nextUp != nil, (fromBelow && (newValue == .list || newValue == .synopsis)) || (lastFocus == .synopsis && newValue == .list) {
+                lastFocus = .play
+                // Deferred a turn; skipped if focus moved on meanwhile (a quick second press).
+                Task { @MainActor in if focus == newValue { focus = .play } }
+            } else {
+                lastFocus = newValue
+            }
+        }
+        .task(id: "\(anime.id)-\(retryCount)-\(appState.isPlayerPresented)") {
+            if !appState.isPlayerPresented { await load(quiet: entry != nil) }
+        }
+        .task {
+            // Keep a real action focused while the episode list loads, even for upcoming shows.
+            guard !didClaimFocus else { return }
+            didClaimFocus = true
+            if focus == nil { focus = nextUp == nil ? .list : .play }
+        }
+        .remoteSheet(isPresented: $showSynopsis) {
+            SynopsisSheet(title: show.displayTitle, text: show.description ?? "")
+        }
+    }
+
+    private func load(quiet: Bool = false) async {
+        if !quiet { phase = .loading }
+        // Where the viewer was when the refresh started (Back from the player). If they move before it
+        // returns, the late result must not take their focus or scroll the row away from them.
+        let focusAtStart = focus ?? lastFocus
+        let rangeAtStart = selectedRange
+        let (loadedEntry, loadedEpisodes) = await appState.loadAnimeEntry(mediaId: anime.id)
+        if quiet { await appState.historyRefresh?.value }
+        guard !Task.isCancelled else { return }
+        guard let loadedEntry else {
+            if !quiet { phase = .failed(appState.detailError ?? "Couldn't load this show.") }
+            return
+        }
+        let viewerMoved = quiet && ((focus ?? lastFocus) != focusAtStart || selectedRange != rangeAtStart)
+        entry = loadedEntry
+        episodes = loadedEpisodes
+        phase = .loaded
+        if !quiet, nextUp != nil, focus == .list || focus == nil {
+            focus = .play
+        } else if nextUp == nil, !viewerMoved, focus == .play || focus == nil {
+            focus = .list
+        }
+        if !viewerMoved, let target = nextUp, let index = episodes.firstIndex(where: { $0.id == target.id }),
+           let rangeIndex = ranges.firstIndex(where: { $0.contains(index) }) {
+            if !didPickInitialRange || quiet { selectedRange = rangeIndex }
+            didPickInitialRange = true
+            scrolledEpisode = target.id
+            // Back from the player scrolls the row to the next episode; focus in the row goes with it, or it
+            // would stay on the card just played, now off screen or on another page, with nothing lifted.
+            if quiet, case .episode = focus ?? lastFocus {
+                focus = .episode(target.episodeNumber)
+            }
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        ZStack(alignment: .bottomLeading) {
+            HeroBackdrop(anime: show, height: 640)
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(show.displayTitle)
+                    .font(.system(size: 60, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .shadow(color: .black.opacity(0.35), radius: 16, y: 4)
+                    .frame(maxWidth: 1100, alignment: .leading)
+                    .padding(.bottom, 12)
+                    .accessibilityIdentifier("show.title")
+
+                if let freshness = entry?.freshness, freshness.stale {
+                    Text(freshness.catalogNote).font(.caption).foregroundStyle(TVStyle.textSecondary)
+                }
+                MetadataLine(parts: Format.metadata(for: show) + [show.genres?.prefix(3).joined(separator: ", ") ?? ""])
+                    .padding(.bottom, 16)
+
+                if let description = show.description, !description.isEmpty {
+                    Button { showSynopsis = true } label: {
+                        Text(description.collapsingWhitespace())
+                            .font(.system(size: 27))
+                            .lineSpacing(4)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: 900, alignment: .leading)
+                    }
+                    .tvButtonStyle(SynopsisButtonStyle())
+                    .tvFocused($focus, equals: .synopsis)
+                    .padding(.bottom, 26)
+                }
+
+                HStack(spacing: 24) {
+                    if let target = nextUp { playButton(target) }
+                    listMenu
+                }
+            }
+            .padding(.horizontal, TVStyle.edge)
+            .padding(.bottom, 30)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 640)
+        .tvFocusSection()
+    }
+
+    private func playButton(_ target: AnimeEpisode) -> some View {
+        let minutesLeft = appState.minutesLeft(mediaId: anime.id, episodeNumber: target.episodeNumber)
+        let verb = minutesLeft != nil ? "Resume" : "Play"
+        let title = (episodes.count <= 1 ? verb : "\(verb) E\(target.episodeNumber)")
+            + (minutesLeft.map { "  ·  \($0) min left" } ?? "")
+        return Button {
+            Task { await appState.play(anime: show, episode: target, queue: episodes) }
+        } label: {
+            Label(title, systemImage: "play.fill")
+        }
+        .tvButtonStyle(TVPillButtonStyle(isPrimary: true))
+        .tvFocused($focus, equals: .play)
+        .remoteDefaultFocus()
+    }
+
+    private var listActions: [MenuAction] {
+        var actions = AppState.statusOrder.map { status in
+            MenuAction(title: AppState.statusTitle(status), isChecked: listStatus == status) { setStatus(status) }
+        }
+        if listStatus != nil {
+            actions.append(MenuAction(title: "Remove from List", systemImage: "trash", isDestructive: true) { setStatus(nil) })
+        }
+        return actions
+    }
+
+    private var listMenu: some View {
+        ActionMenu(actions: listActions) {
+            if let listStatus {
+                Label(AppState.statusTitle(listStatus), systemImage: "checkmark")
+            } else {
+                Label("Add to List", systemImage: "plus")
+            }
+        }
+        .tvButtonStyle(TVPillButtonStyle())
+        .tvFocused($focus, equals: .list)
+    }
+
+    private func setStatus(_ status: String?) {
+        appState.setListStatus(mediaId: anime.id, status: status)
+    }
+
+    // MARK: Episodes
+
+    @ViewBuilder
+    private var episodesSection: some View {
+        switch phase {
+        case .loading, .idle:
+            TVShelfSkeleton(size: TVStyle.thumbSize, count: 5)
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Episodes")
+                    .font(TVStyle.shelfTitle)
+                Text(message)
+                    .font(.system(size: 27))
+                    .foregroundStyle(TVStyle.textSecondary)
+                Button("Try Again") { retryCount += 1 }
+                    .tvButtonStyle(TVPillButtonStyle())
+                    .padding(.top, 12)
+            }
+            .padding(.horizontal, TVStyle.edge)
+        case .loaded:
+            if episodes.isEmpty {
+                Text(show.status == "NOT_YET_RELEASED" ? "Episodes appear here once this show starts airing." : "No episodes are listed for this title yet.")
+                    .font(.system(size: 27))
+                    .foregroundStyle(TVStyle.textSecondary)
+                    .padding(.horizontal, TVStyle.edge)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 28) {
+                        Text(episodes.count == 1 ? "Episode" : "Episodes")
+                            .font(TVStyle.shelfTitle)
+                            .foregroundStyle(.white)
+                        if ranges.count > 1 {
+                            ScrollView(.horizontal) {
+                                TabsPicker(title: "Episodes", selection: $selectedRange, options: Array(ranges.indices)) { index in
+                                    let first = episodes[ranges[index].lowerBound].episodeNumber
+                                    let last = episodes[ranges[index].upperBound - 1].episodeNumber
+                                    return "\(first)–\(last)"
+                                }
+                                .padding(.vertical, 20)
+                            }
+                            .scrollIndicators(.never)
+                            .scrollClipDisabled()
+                            .tvFocusSection()
+                        }
+                    }
+                    .padding(.horizontal, TVStyle.edge)
+
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: TVStyle.cardGap) {
+                            ForEach(visibleEpisodes) { episode in
+                                episodeCard(episode)
+                            }
+                        }
+                        .scrollTargetLayout()
+                        .padding(.top, 26)
+                        .padding(.bottom, 34)
+                    }
+                    .contentMargins(.horizontal, TVStyle.edge, for: .scrollContent)
+                    .scrollPosition(id: $scrolledEpisode, anchor: .leading)
+                    .scrollIndicators(.never)
+                    .scrollClipDisabled()
+                    .tvFocusSection()
+                }
+            }
+        }
+    }
+
+    private func episodeCard(_ episode: AnimeEpisode) -> some View {
+        let fraction = appState.watchedFraction(mediaId: anime.id, episodeNumber: episode.episodeNumber)
+        let isWatched = appState.library.isCompleted(mediaId: anime.id, episodeNumber: episode.episodeNumber)
+        let minutes = appState.minutesLeft(mediaId: anime.id, episodeNumber: episode.episodeNumber)
+        return Button {
+            Task { await appState.play(anime: show, episode: episode, queue: episodes) }
+        } label: {
+            EpisodeCardLabel(
+                episode: episode,
+                tintHex: show.coverImage?.color,
+                title: episode.numberedTitle,
+                subtitle: minutes.map { "\($0) min left" },
+                progress: fraction,
+                isWatched: isWatched
+            )
+        }
+        .tvButtonStyle(.borderless)
+        .tvFocused($focus, equals: .episode(episode.episodeNumber))
+        .remoteMenuPreview(artwork: TVStyle.thumbSize, radius: TVStyle.cardRadius)
+        .remotePlayPause {
+            Task { await appState.play(anime: show, episode: episode, queue: episodes) }
+        }
+        // Only a started episode has a choice to offer; holding Select on any other would open a menu
+        // repeating what Select does.
+        .remoteContextMenu(appState.resumePosition(mediaId: anime.id, episodeNumber: episode.episodeNumber) <= 0 ? [] : [
+            MenuAction(title: "Resume", systemImage: "play.fill") {
+                Task { await appState.play(anime: show, episode: episode, queue: episodes) }
+            },
+            MenuAction(title: "Play from Beginning", systemImage: "arrow.counterclockwise") {
+                Task { await appState.play(anime: show, episode: episode, queue: episodes, fromBeginning: true) }
+            },
+        ])
+    }
+}
+
+/// The synopsis preview is a button so "More" needs no extra focus stop; it highlights softly on focus.
+private struct SynopsisButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        StyledBody(configuration: configuration)
+    }
+
+    private struct StyledBody: View {
+        let configuration: ButtonStyleConfiguration
+        @TVControlFocus private var isFocused
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(.white.opacity(isFocused ? 1 : 0.80))
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.white.opacity(isFocused ? 0.16 : 0))
+                )
+                .padding(.horizontal, -18)
+                .padding(.vertical, -12)
+                .animation(TVStyle.focusSpring, value: isFocused)
+        }
+    }
+}
+
+struct SynopsisSheet: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(title)
+                    .font(.system(size: 44, weight: .bold))
+                Text(text)
+                    .font(.system(size: 29))
+                    .lineSpacing(6)
+                    .foregroundStyle(.white.opacity(0.86))
+            }
+            .frame(maxWidth: 1100, alignment: .leading)
+            .padding(.horizontal, 80)
+            .padding(.vertical, 64)
+            .remoteFocusable()
+        }
+        .frame(width: 1260, height: 760)
+        .accessibilityIdentifier("synopsisSheet")
+    }
+}

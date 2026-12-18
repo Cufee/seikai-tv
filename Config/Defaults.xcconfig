@@ -1,0 +1,9 @@
+// Override these in Local.xcconfig, never in the generated project.
+SEIKAI_TV_BUNDLE_ID = org.example.seikai
+SEIKAI_MAC_BUNDLE_ID = org.example.seikai.mac
+SEIKAI_HOST =
+SEIKAI_SHELF_FOLDER =
+#include? "../Local.xcconfig"
+
+// Don't embed the local server setting in simulator builds.
+SEIKAI_HOST[sdk=appletvsimulator*] =

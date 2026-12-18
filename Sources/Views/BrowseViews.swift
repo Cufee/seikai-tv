@@ -1,0 +1,380 @@
+import SwiftUI
+
+/// Poster grid shared by Library and Search. Library's six 260-pt columns and Search's seven 217-pt
+/// columns both fill the 1760-pt safe width exactly.
+struct PosterGrid: View {
+    let items: [BaseAnime]
+    /// See `TVFocusGrid`'s `entersAtFirst`.
+    var entersAtFirst = false
+    /// Search's smaller posters: the results show below the keyboard in about 430 pt, and a card taller
+    /// than that is scrolled one way as focus enters it and another on the first move along the row.
+    var compact = false
+    var score: (BaseAnime) -> String? = { _ in nil }
+    var subtitle: (BaseAnime) -> String? = { _ in nil }
+
+    static let columns = 6
+    static let compactSize = CGSize(width: 217, height: 326)
+
+    var body: some View {
+        TVFocusGrid(items, columns: compact ? 7 : Self.columns, entersAtFirst: entersAtFirst) { anime in
+            PosterLink(anime: anime, subtitle: subtitle(anime), score: score(anime),
+                       size: compact ? Self.compactSize : TVStyle.posterSize)
+        }
+    }
+}
+
+// MARK: - Search
+
+struct SearchView: View {
+    @Environment(AppState.self) private var appState
+    @FocusState private var focusedControl: Control?
+    /// Clear All's target: focus moves to this genre first, and the filters clear once it is there,
+    /// so the Clear button never vanishes while it holds focus (tvOS then drops focus altogether).
+    @State private var focusAfterClear: Control?
+    /// Set for a moment after clearing, while tvOS may drop focus as the filters rebuild; any move by the
+    /// viewer ends it.
+    @State private var refocusAfterClear: Control?
+
+    private enum Control: Hashable {
+        case genre(String)
+        case sort(SearchSort)
+        case clear
+        case loadMore
+        case retry
+        case emptyClear
+    }
+
+    private var search: SearchCatalog { appState.search }
+
+    private var clearTitle: String {
+        if !search.selectedGenres.isEmpty && search.hasQuery { return "Clear All" }
+        if !search.selectedGenres.isEmpty { return "Clear Filters" }
+        return "Clear"
+    }
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 22) {
+                genreBar
+
+                if !search.isFiltering {
+                    if let trending = appState.discovery.shelf(.trending), !trending.items.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: 18) {
+                            Text(trending.title)
+                                .font(TVStyle.shelfTitle)
+                                .foregroundStyle(.white)
+                            freshnessLabel(trending.freshness)
+                        }
+                        .padding(.horizontal, TVStyle.edge)
+                        PosterGrid(items: Array(trending.items.prefix(14)), compact: true)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        resultsHeader
+                        sortAndClearBar
+                    }
+                    filteredContent
+                }
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 80)
+        }
+        .scrollIndicators(.never)
+        .ignoresSafeArea(edges: .horizontal)
+        .background(Theme.canvas.ignoresSafeArea())
+        .onChange(of: focusedControl) { _, now in
+            if let target = focusAfterClear, now == target { finishClear() }
+            // The viewer moved to another control after clearing: never pull focus back from it.
+            if let target = refocusAfterClear, let now, now != target { refocusAfterClear = nil }
+        }
+        #if os(tvOS)
+        .onMoveCommand { _ in refocusAfterClear = nil }
+        #endif
+        .remoteSearchable(
+            text: Binding(
+                get: { search.query },
+                set: { appState.setSearchQuery($0) }
+            ),
+            prompt: Text("Anime titles")
+        )
+    }
+
+    private var genreBar: some View {
+        ScrollView(.horizontal) {
+            // Room for the 74/66 focus lift of the widest chips ("Psychological" with its checkmark).
+            HStack(spacing: 20) {
+                ForEach(AnimeGenre.all, id: \.self) { genre in
+                    let isSelected = search.selectedGenres.contains(genre)
+                    Button {
+                        appState.toggleSearchGenre(genre)
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 20, weight: .bold))
+                            }
+                            Text(genre)
+                        }
+                    }
+                    .tvButtonStyle(SearchFilterPillStyle(isSelected: isSelected, filledAtRest: true))
+                    .tvFocused($focusedControl, equals: .genre(genre))
+                    .accessibilityIdentifier("search.genre.\(genre)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, TVStyle.edge)
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.never)
+        .scrollClipDisabled()
+        .tvFocusSection()
+    }
+
+    private var resultsHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            Text(search.resultsHeading)
+                .font(TVStyle.shelfTitle)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .accessibilityIdentifier("search.heading")
+            if !search.results.isEmpty && !search.isLoading {
+                Text("\(search.results.count)\(search.hasNextPage ? "+" : "") titles")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(TVStyle.textTertiary)
+                    .accessibilityIdentifier("search.count")
+            }
+            if !search.isLoading { freshnessLabel(search.freshness) }
+        }
+        .padding(.horizontal, TVStyle.edge)
+    }
+
+    private var sortAndClearBar: some View {
+        HStack(spacing: 20) {
+            ForEach(search.availableSorts) { option in
+                let isSelected = option == search.effectiveSort
+                Button(option.title) {
+                    appState.setSearchSort(option)
+                }
+                .tvButtonStyle(SearchFilterPillStyle(isSelected: isSelected, filledAtRest: false))
+                .tvFocused($focusedControl, equals: .sort(option))
+                .accessibilityIdentifier("search.sort.\(option.rawValue)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+
+            Spacer(minLength: 16)
+
+            Button {
+                clearAllFilters()
+            } label: {
+                Label(clearTitle, systemImage: "xmark")
+            }
+            .tvButtonStyle(SearchFilterPillStyle(isSelected: false, filledAtRest: true))
+            .tvFocused($focusedControl, equals: .clear)
+            .accessibilityIdentifier("search.clear")
+        }
+        .padding(.horizontal, TVStyle.edge)
+        .tvFocusSection()
+    }
+
+    @ViewBuilder
+    private var filteredContent: some View {
+        if !search.results.isEmpty {
+            PosterGrid(
+                items: search.results,
+                compact: true,
+                score: { Format.score($0.meanScore) },
+                subtitle: { subtitle(for: $0) }
+            )
+            .opacity(search.isLoading ? 0.5 : 1)
+
+            paginationFooter
+        } else if search.isLoading {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.top, 120)
+        } else if let error = search.error {
+            VStack(spacing: 16) {
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.system(size: 54, weight: .light))
+                    .foregroundStyle(TVStyle.textTertiary)
+                Text("Couldn't Load Results")
+                    .font(.system(size: 36, weight: .semibold))
+                Text(error)
+                    .font(.system(size: 26))
+                    .foregroundStyle(TVStyle.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 820)
+                Button("Try Again") {
+                    appState.retrySearch()
+                }
+                .tvButtonStyle(TVPillButtonStyle(isPrimary: true))
+                .tvFocused($focusedControl, equals: .retry)
+                .accessibilityIdentifier("search.retry")
+                .padding(.top, 8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 90)
+            .tvFocusSection()
+        } else {
+            VStack(spacing: 14) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 56, weight: .light))
+                    .foregroundStyle(TVStyle.textTertiary)
+                Text(search.hasQuery ? "No Results for “\(search.trimmedQuery)”" : "No Matching Anime")
+                    .font(.system(size: 36, weight: .semibold))
+                Text(emptyHint)
+                    .font(.system(size: 27))
+                    .foregroundStyle(TVStyle.textSecondary)
+                if !search.selectedGenres.isEmpty {
+                    Button(clearTitle) {
+                        clearAllFilters()
+                    }
+                    .tvButtonStyle(TVPillButtonStyle())
+                    .tvFocused($focusedControl, equals: .emptyClear)
+                    .padding(.top, 10)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 100)
+            .tvFocusSection()
+        }
+    }
+
+    @ViewBuilder
+    private var paginationFooter: some View {
+        if search.isLoadingMore {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.top, 20)
+        } else if let error = search.loadMoreError {
+            HStack(spacing: 24) {
+                Text(error)
+                    .font(.system(size: 25))
+                    .foregroundStyle(TVStyle.textSecondary)
+                Button("Try Again") {
+                    appState.retrySearch()
+                }
+                .tvButtonStyle(TVPillButtonStyle())
+                .tvFocused($focusedControl, equals: .retry)
+                .accessibilityIdentifier("search.retryMore")
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, TVStyle.edge)
+            .padding(.top, 16)
+            .tvFocusSection()
+        } else if search.hasNextPage {
+            HStack {
+                Spacer()
+                Button("Load More") {
+                    appState.loadMoreSearchResults()
+                }
+                .tvButtonStyle(TVPillButtonStyle())
+                .tvFocused($focusedControl, equals: .loadMore)
+                .accessibilityIdentifier("search.loadMore")
+                Spacer()
+            }
+            .padding(.top, 16)
+            .tvFocusSection()
+        }
+    }
+
+    private var emptyHint: String {
+        if search.hasQuery && !search.selectedGenres.isEmpty {
+            return "Try removing a genre, or check the spelling."
+        }
+        if !search.selectedGenres.isEmpty {
+            return "No shows match every selected genre."
+        }
+        return "Check the spelling, or try the Japanese title."
+    }
+
+    private func subtitle(for anime: BaseAnime) -> String? {
+        if appState.listEntry(for: anime.id) != nil { return "In your library" }
+        return anime.seasonYear.map(String.init)
+    }
+
+    private func clearAllFilters() {
+        let target = Control.genre(search.selectedGenres.first ?? AnimeGenre.all[0])
+        focusAfterClear = target
+        focusedControl = target
+        Task { @MainActor in
+            // Focus normally arrives within a frame; a busy Apple TV can take longer.
+            try? await Task.sleep(for: .milliseconds(400))
+            finishClear()
+        }
+    }
+
+    private func finishClear() {
+        guard let target = focusAfterClear else { return }
+        focusAfterClear = nil
+        appState.clearSearchFilters(includeQuery: true)
+        focusedControl = target
+        #if os(tvOS)
+        // Clearing the title also resets the search field, and tvOS can drop focus while the filters
+        // rebuild: for a second, put it back on the genre whenever it is lost. A move by the viewer (an
+        // arrow, or focus on another control) ends this, so it never takes focus from where they went.
+        refocusAfterClear = target
+        Task { @MainActor in
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard refocusAfterClear == target else { return }
+                if focusedControl == nil { focusedControl = target }
+            }
+            if refocusAfterClear == target { refocusAfterClear = nil }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private func freshnessLabel(_ freshness: CatalogFreshness?) -> some View {
+        if let freshness {
+            Text(freshness.catalogNote)
+                .font(.system(size: 23, weight: .medium))
+                .foregroundStyle(TVStyle.textTertiary)
+                .lineLimit(1)
+        }
+    }
+}
+
+/// Compact capsule pill for Search's genre strip, sort bar, and Clear button. Matches Discover's
+/// category pills so monochrome focus and selected states read identically across tabs.
+private struct SearchFilterPillStyle: ButtonStyle {
+    let isSelected: Bool
+    let filledAtRest: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        PillBody(configuration: configuration, isSelected: isSelected, filledAtRest: filledAtRest)
+    }
+
+    private struct PillBody: View {
+        let configuration: ButtonStyleConfiguration
+        let isSelected: Bool
+        let filledAtRest: Bool
+        @TVControlFocus private var isFocused
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 25, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(isFocused ? Color.black : (isSelected ? Color.white : TVStyle.textSecondary))
+                .padding(.horizontal, 24)
+                .frame(height: 54)
+                .background(
+                    Capsule().fill(
+                        isFocused ? Color.white
+                            : (isSelected ? Theme.surfaceStrong : (filledAtRest ? TVStyle.surface : Color.clear))
+                    )
+                )
+                .overlay {
+                    if isSelected && !isFocused {
+                        Capsule().strokeBorder(Color.white.opacity(0.32), lineWidth: 1.5)
+                    }
+                }
+                .scaleEffect(configuration.isPressed ? 0.97 : (isFocused ? TVStyle.capsuleLift : 1))
+                .shadow(color: .black.opacity(isFocused ? 0.4 : 0), radius: 18, y: 10)
+                .animation(TVStyle.focusSpring, value: isFocused)
+                .animation(.easeOut(duration: 0.16), value: isSelected)
+        }
+    }
+}

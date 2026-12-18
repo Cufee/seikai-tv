@@ -1,0 +1,263 @@
+import Foundation
+
+enum SeikaiClientError: LocalizedError {
+    case httpError(Int, String)
+    case unavailable(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .httpError(_, let message), .unavailable(let message): message
+        }
+    }
+
+    static func viewerMessage(for error: Error, host: String) -> String {
+        if let error = error as? SeikaiClientError { return error.localizedDescription }
+        if error is DecodingError { return "Couldn't read the response from \(host)." }
+        return "Can't reach \(host). Check your connection and try again."
+    }
+}
+
+struct Pairing: Decodable, Sendable {
+    let id, code, secret, verificationUrl: String
+    let interval: Int
+    let expiresAt: Date
+    let demo: Bool?
+}
+
+struct DeviceGrant: Codable, Sendable {
+    let deviceId, token: String
+    let expiresAt: Date
+}
+
+struct PairedAccount: Codable, Sendable {
+    let name: String
+    let grant: DeviceGrant
+}
+
+public struct Release: Decodable, Sendable, Identifiable, Equatable {
+    public let id, title: String
+    private let kind, provider: String?
+
+    var originLabel: String? {
+        switch kind {
+        case "local": return "Local"
+        case "torrent":
+            guard let provider, !provider.isEmpty else { return "Torrent" }
+            return "Torrent · \(provider)"
+        default: return nil
+        }
+    }
+}
+
+struct Playback: Decodable, Sendable {
+    let id, sourceId, url: String
+    let positionMs: Int
+}
+
+struct ProgressUpdate: Encodable, Sendable {
+    let playbackId: String
+    var seq: Int
+    let positionMs, durationMs: Int
+    let ended: Bool
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/// A client never changes grants. Pending saves and late responses belong to the original device.
+public final class SeikaiClient: Sendable {
+    static let origin: URL? = {
+        #if targetEnvironment(simulator)
+        return URL(string: "http://localhost:43983")
+        #else
+        let host = Bundle.main.object(forInfoDictionaryKey: "SeikaiHost") as? String ?? ""
+        #if os(macOS)
+        if host.isEmpty { return URL(string: "http://localhost:43983") }
+        #endif
+        return serverOrigin(host)
+        #endif
+    }()
+
+    static func serverOrigin(_ host: String) -> URL? {
+        let parts = host.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count <= 2, let name = parts.first, !name.isEmpty,
+              name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") })
+        else { return nil }
+        if parts.count == 2 {
+            guard let port = UInt16(parts[1]), port > 0, String(port) == parts[1] else { return nil }
+        }
+        return URL(string: "https://" + host.lowercased())
+    }
+
+    let host = origin?.host() ?? ""
+    private let session: URLSession
+    private let grant: DeviceGrant?
+    private let revoked: @MainActor @Sendable (String) -> Void
+    private let cooldown = CatalogCooldown()
+
+    init(grant: DeviceGrant? = nil, configuration: URLSessionConfiguration = .ephemeral,
+         revoked: @escaping @MainActor @Sendable (String) -> Void = { _ in }) {
+        self.grant = grant
+        self.revoked = revoked
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 20
+        session = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)
+    }
+
+    deinit { session.invalidateAndCancel() }
+
+    var headers: [String: String] {
+        guard let grant else { return [:] }
+        return ["Authorization": "Bearer \(grant.token)"]
+    }
+
+    static func resolve(_ path: String) throws -> URL {
+        guard let origin, let url = URL(string: path, relativeTo: origin)?.absoluteURL,
+              url.scheme == origin.scheme, url.host() == origin.host(), url.port == origin.port,
+              url.user == nil, url.password == nil, url.fragment == nil else { throw URLError(.badURL) }
+        return url
+    }
+
+    func artwork(_ path: String?) -> URL? {
+        guard let path, !path.isEmpty else { return nil }
+        return try? Self.resolve(path)
+    }
+
+    func image(_ url: URL) async throws -> Data {
+        try await request(Self.resolve(url.absoluteString)).0
+    }
+
+    func pair() async throws -> Pairing {
+        guard let origin = Self.origin else {
+            throw SeikaiClientError.unavailable("Set SEIKAI_HOST in Local.xcconfig and rebuild to connect to a server.")
+        }
+        let pairing: Pairing = try await post("/v1/pairings", ["deviceName": PlatformCopy.deviceName])
+        guard pairing.verificationUrl == origin.absoluteString + "/#pair" else { throw URLError(.badURL) }
+        return pairing
+    }
+
+    func poll(_ pairing: Pairing) async throws -> String? {
+        struct Approval: Decodable { let account: String? }
+        let approval: Approval = try await post("/v1/pairings/\(pairing.id)/poll", ["secret": pairing.secret])
+        return approval.account
+    }
+
+    func exchange(_ pairing: Pairing) async throws -> DeviceGrant {
+        try await post("/v1/pairings/\(pairing.id)/exchange", ["secret": pairing.secret])
+    }
+
+    func releases(_ episode: String) async throws -> [Release] {
+        struct Sources: Decodable, Sendable { let items: [Release]; let playbackConfigured: Bool? }
+        let sources: Sources = try await get("/v1/episodes/\(episode)/sources")
+        guard sources.playbackConfigured != false else {
+            throw SeikaiClientError.unavailable("Playback isn’t set up on this server yet.")
+        }
+        return sources.items
+    }
+
+    func start(_ episode: String, source: Release) async throws -> Playback {
+        try await post("/v1/playbacks", ["episodeId": episode, "sourceId": source.id])
+    }
+
+    func save(_ update: ProgressUpdate, episode: String) async throws {
+        _ = try await request(Self.resolve("/v1/progress/\(episode)"), method: "PUT", body: JSONEncoder().encode(update))
+    }
+
+    func stop(_ id: String) async throws {
+        try await write("/v1/playbacks/\(id)", method: "DELETE")
+    }
+
+    func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+        var url = try Self.resolve(path)
+        if !query.isEmpty {
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+            components.queryItems = query
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            guard let encoded = components.url else { throw URLError(.badURL) }
+            url = encoded
+        }
+        let catalog = path == "/v1/browse" || path.hasPrefix("/v1/shows/")
+        let deadline = Date().addingTimeInterval(60)
+        while true {
+            try Task.checkCancellation()
+            if catalog { try await cooldown.check(url) }
+            let (data, response) = try await request(url)
+            if response.statusCode != 202 { return try JSONDecoder().decode(T.self, from: data) }
+            let delay = Self.retryDelay(response, fallback: 3)
+            guard catalog, Double(delay) <= deadline.timeIntervalSinceNow else { break }
+            try await Task.sleep(for: .seconds(delay))
+        }
+        throw SeikaiClientError.unavailable("Seikai is still loading this. Try again in a moment.")
+    }
+
+    func write(_ path: String, method: String, body: [String: String] = [:]) async throws {
+        _ = try await request(Self.resolve(path), method: method, body: JSONEncoder().encode(body))
+    }
+
+    private func post<T: Decodable>(_ path: String, _ body: [String: String]) async throws -> T {
+        let (data, _) = try await request(Self.resolve(path), method: "POST", body: JSONEncoder().encode(body))
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let string = try decoder.singleValueContainer().decode(String.self)
+            if let date = try? Date(string, strategy: .iso8601.time(includingFractionalSeconds: true)) { return date }
+            return try Date(string, strategy: .iso8601)
+        }
+        return try decoder.decode(T.self, from: data)
+    }
+
+    private static func retryDelay(_ response: HTTPURLResponse, fallback: Int) -> Int {
+        max(1, Int(response.value(forHTTPHeaderField: "Retry-After") ?? "") ?? fallback)
+    }
+
+    private func request(_ url: URL, method: String = "GET", body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: url)
+        if method == "POST", url.path == "/v1/playbacks" { request.timeoutInterval = 45 }
+        if url.path == "/v1/home" || url.path.hasPrefix("/v1/progress/") || method == "DELETE" {
+            request.timeoutInterval = 6
+        }
+        request.httpMethod = method
+        request.allHTTPHeaderFields = headers
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+        }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        let code = http.statusCode
+        if code == 401, let grant { await revoked(grant.deviceId) }
+        if code == 429 || code == 503 {
+            let delay = Self.retryDelay(http, fallback: 15)
+            if url.path == "/v1/browse" || url.path.hasPrefix("/v1/shows/") {
+                await cooldown.deferRead(url, seconds: delay)
+            }
+            throw SeikaiClientError.httpError(code, "Seikai is busy. Try again in \(delay) seconds.")
+        }
+        guard (200..<300).contains(code) else {
+            throw SeikaiClientError.httpError(code, code == 404 ? "This is no longer available." : "Seikai couldn’t complete the request (\(code)).")
+        }
+        return (data, http)
+    }
+}
+
+private actor CatalogCooldown {
+    private var deadlines: [URL: Date] = [:]
+
+    func deferRead(_ url: URL, seconds: Int) {
+        deadlines[url] = Date().addingTimeInterval(Double(seconds))
+    }
+
+    func check(_ url: URL) throws {
+        guard let deadline = deadlines[url] else { return }
+        guard deadline <= .now else {
+            throw SeikaiClientError.unavailable("Try again in \(Int(ceil(deadline.timeIntervalSinceNow))) seconds.")
+        }
+        deadlines[url] = nil
+    }
+}

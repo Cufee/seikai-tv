@@ -1,0 +1,141 @@
+name: Seikai
+options:
+  bundleIdPrefix: org.example
+  deploymentTarget:
+    tvOS: "27.0"
+    macOS: "26.0"
+  xcodeVersion: "27.2"
+configFiles:
+  Debug: Config/Defaults.xcconfig
+  Release: Config/Defaults.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    GENERATE_INFOPLIST_FILE: YES
+    DEAD_CODE_STRIPPING: YES
+packages:
+  tv-kit:
+    url: https://github.com/Cufee/tv-kit.git
+    exactVersion: "0.3.25"
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    exactVersion: "1.1.0-n9.0.2"
+targets:
+  Seikai:
+    type: application
+    platform: tvOS
+    sources:
+      - path: Sources
+        excludes: ["Platform/macOS/**", "Platform/tvOS/TVInfo.plist"]
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+      - package: tv-kit
+        product: TVPlayerKit
+      # `UIWindow.avDisplayManager` is an Objective-C category in AVKit. Nothing references an AVKit
+      # symbol directly, so the linker drops the framework unless it is told the app needs it, and the
+      # property then crashes with "unrecognized selector" on the TV.
+      - sdk: AVKit.framework
+    settings:
+      base:
+        OTHER_LDFLAGS: ["$(inherited)", "-Wl,-needed_framework,AVKit"]
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_FILE: Sources/Platform/tvOS/TVInfo.plist
+        PRODUCT_BUNDLE_IDENTIFIER: $(SEIKAI_TV_BUNDLE_ID)
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: "Seikai"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
+  SeikaiTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Seikai
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        PRODUCT_BUNDLE_IDENTIFIER: $(SEIKAI_TV_BUNDLE_ID).tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Seikai.app/Seikai"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  SeikaiUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Seikai
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        PRODUCT_BUNDLE_IDENTIFIER: $(SEIKAI_TV_BUNDLE_ID).uitests
+        TEST_TARGET_NAME: Seikai
+  SeikaiMac:
+    type: application
+    productName: Seikai
+    platform: macOS
+    sources:
+      - path: Sources
+        excludes: ["Platform/tvOS/**", "Resources/Assets.xcassets", "Platform/macOS/MacInfo.plist"]
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+      - package: tv-kit
+        product: TVPlayerKit
+    settings:
+      base:
+        PRODUCT_NAME: Seikai
+        PRODUCT_MODULE_NAME: Seikai
+        PRODUCT_BUNDLE_IDENTIFIER: $(SEIKAI_MAC_BUNDLE_ID)
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: "Seikai"
+        # Sources/Platform/macOS/Assets.xcassets: the tvOS icon's tile on a macOS body, up to 1024 px.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
+        INFOPLIST_FILE: Sources/Platform/macOS/MacInfo.plist
+        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
+        CODE_SIGN_STYLE: Automatic
+  SeikaiMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+      - path: MacTests
+    dependencies:
+      - target: SeikaiMac
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        PRODUCT_BUNDLE_IDENTIFIER: $(SEIKAI_MAC_BUNDLE_ID).tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Seikai.app/Contents/MacOS/Seikai"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Seikai:
+    build:
+      targets:
+        Seikai: all
+        SeikaiTests: [test]
+    test:
+      targets:
+        - SeikaiTests
+  # Simulator-only remote-driven checks; kept out of the main scheme so unit tests stay fast.
+  SeikaiUITests:
+    build:
+      targets:
+        Seikai: all
+        SeikaiUITests: [test]
+    test:
+      targets:
+        - SeikaiUITests
+  SeikaiMac:
+    build:
+      targets:
+        SeikaiMac: all
+        SeikaiMacTests: [test]
+    test:
+      targets:
+        - SeikaiMacTests

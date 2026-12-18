@@ -1,0 +1,7 @@
+// Copy to Local.xcconfig. Use a hostname, optionally followed by :port.
+SEIKAI_HOST = tv.example.org
+SEIKAI_TV_BUNDLE_ID = org.example.seikai
+SEIKAI_MAC_BUNDLE_ID = org.example.seikai.mac
+DEVELOPMENT_TEAM =
+// Optional launcher feed under Application Support. Leave empty to disable.
+SEIKAI_SHELF_FOLDER =

@@ -1,0 +1,16 @@
+.build/
+.amp/in/
+Local.xcconfig
+.env
+.env.*
+*.pem
+*.key
+xcuserdata/
+DerivedData/
+.DS_Store
+__pycache__/
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.xcresult/

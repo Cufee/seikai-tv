@@ -1,0 +1,1215 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		01D830422F3A3CC6C90D07ED /* MediaRangeReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75D84FBACA8940FF672C2F78 /* MediaRangeReader.swift */; };
+		06A06182850B4FAC960168D8 /* AutoNextController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400D6A8FB3E36E0ED5063747 /* AutoNextController.swift */; };
+		08E41CFEF429DB74570CD6DB /* TVDisplayMatching.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6F1B5F93E7039EF7489A86F /* TVDisplayMatching.swift */; };
+		092C34CDF26A12FA56108C74 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC2B567B96A1B26AEF03FC60 /* LibraryView.swift */; };
+		0ACDCAE1AE9BA58541320095 /* PlaybackWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82F35AFD3AA427210062693 /* PlaybackWait.swift */; };
+		0B2CB0DEBF93828C545F438F /* FocusGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46BD4AD8ED718CF3D21ABA83 /* FocusGeometryTests.swift */; };
+		0E8776D9B817D16A5974F366 /* LibrarySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9846343F0A35B786380B33BD /* LibrarySnapshot.swift */; };
+		124D2C80E1730903AF21CA3E /* MediaRangeReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C1E7F58FD11948C95D2BC17 /* MediaRangeReaderTests.swift */; };
+		1350BB8285781EF0D65EAFEF /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18547B942566D8EF707F7D95 /* Catalog.swift */; };
+		171CE11C504CEA7934C5FB00 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = CE61790940FE6F875FEA3F52 /* MPVKit */; };
+		1A8D414CCC4AC2D17E4736FE /* SearchCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE9238F84C5688A55F7821C8 /* SearchCatalog.swift */; };
+		1BDEF7795BAA22CD0D1062C9 /* BrowseViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B2CEC5F0CEFDF979305298 /* BrowseViews.swift */; };
+		1EE8BFCE324B91733FFDFA6C /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B3FDA76DB6243F4EACB69EE /* PlayerView.swift */; };
+		21C7DD3709C8FD9C60107098 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0415C0B679C78D640EA99739 /* MPVKit */; };
+		223A9E204A7173D841D9F43D /* TVPlayerKit in Frameworks */ = {isa = PBXBuildFile; productRef = F99C0A64F9C6C1EED5203D8A /* TVPlayerKit */; };
+		237CD7E3925D4F6D6E8F417A /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B3BE081BBC7092DCD39A04 /* MainTabView.swift */; };
+		260829EA73D8E3425C072856 /* MediaRangeReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75D84FBACA8940FF672C2F78 /* MediaRangeReader.swift */; };
+		2731A1DF1CCFEC95C7D21785 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51FA81B0338ED7FE93170FED /* DesignSystem.swift */; };
+		2732211489E9D8D8BAFCB900 /* TVRemoteCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9500D07713A2C3C7DBAB35A2 /* TVRemoteCapture.swift */; };
+		28247217CF7C4E8A354028A0 /* MediaStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F00DBFDEE5DE67F056C44FE /* MediaStream.swift */; };
+		286156499290956964372B61 /* TVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB835F084349F538CF1BA5B8 /* TVApp.swift */; };
+		28975CBCD88A63F577C81423 /* SeikaiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0024C2DCC9FAFACC87E47E81 /* SeikaiClient.swift */; };
+		2A9880B3139641416A9F6764 /* BrowseViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B2CEC5F0CEFDF979305298 /* BrowseViews.swift */; };
+		2CF42DB5099685642A06E0ED /* ViewingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1068A17E4D7799F313EE068 /* ViewingModels.swift */; };
+		2DB02B02B888F5974EFFCD7F /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89171A27230AB64A5AB5EC56 /* KeychainStore.swift */; };
+		30DCBB07ED271074084BCF44 /* MacMediaSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5766F1121C4D59C1D0DB2983 /* MacMediaSession.swift */; };
+		385E2B68D55FBC8E8523BBA3 /* MacDisplayMatching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4233CDE1447E3C0584CBC78B /* MacDisplayMatching.swift */; };
+		3AD72A2043B011377F21E233 /* CatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF98112678E33C01478C2923 /* CatalogTests.swift */; };
+		3AFDE978958B45AF90087D91 /* MacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18C51A36952099B42C51B49A /* MacApp.swift */; };
+		3BCA96F9C1F2794EC9889805 /* SearchCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE9238F84C5688A55F7821C8 /* SearchCatalog.swift */; };
+		3D0E8CD7BB5E7A306492AADB /* LibraryRemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0552064F7972A45E949162FE /* LibraryRemoteTests.swift */; };
+		3E740233CBC6D0F399346AE4 /* MacPlatformCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB4FD04DFAEC14FF5045D490 /* MacPlatformCopy.swift */; };
+		43930CE248CF0537A2A4733D /* TVPlatformCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE3151713E9967917F765B1D /* TVPlatformCopy.swift */; };
+		44F569842CA0CF00151EAF2D /* Brand.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EF6E1ADAC8E2DE289E2FE690 /* Brand.xcassets */; };
+		47C15F20E6F7AF3E0F4ACE81 /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD57ED6822E9A541CFC34B8F /* DiscoverView.swift */; };
+		4C9B3D15F7EA55A883CE7ED2 /* PlaybackModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACF3257323A339BF14247E48 /* PlaybackModels.swift */; };
+		4E872FBE5CA40E2665F0BC18 /* QuickDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDE30B44412381FB239F75B6 /* QuickDetail.swift */; };
+		4F124BF8CE1FD79C80951F05 /* RemoteFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E541F8416700609E3C5580C /* RemoteFocus.swift */; };
+		52CE948B4F394DD9D376C9B1 /* SeikaiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */; };
+		5415A52B549AB60742860E5C /* BrowseRemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 145B9A87DA6C44AACAA76C52 /* BrowseRemoteTests.swift */; };
+		5482C720CFDA839579F99CBE /* MacVideoSurfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9F76DB441E55C3967F21C4 /* MacVideoSurfaces.swift */; };
+		56212AFD8E131C15302A4A5E /* RemoteDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73FBBC3A1767681DA04BBEF1 /* RemoteDriver.swift */; };
+		586D0B6CDB98EF954C5BB313 /* NowPlayingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DC2515CDDDB5EEBBCDA510 /* NowPlayingCoordinator.swift */; };
+		6045AAD5681D5AD6740AF000 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88A350376DE3985387C6E11E /* SettingsView.swift */; };
+		60589B99E2F0E1408FD23925 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EA01F822BF5E8715499D96 /* RootView.swift */; };
+		67922DAE2DD7906A66D5A167 /* MPVPlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D21AE6BD8BF0DB841B3B88B /* MPVPlaybackEngine.swift */; };
+		67BCA0591EDCB167AE975885 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89171A27230AB64A5AB5EC56 /* KeychainStore.swift */; };
+		67BFB4C8410428F7A09FF9D2 /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B179E9092993A9C3CB077AC /* PlaybackEngine.swift */; };
+		7471D564AABB89FC1572F279 /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */; };
+		74D17A74D8E658844909E72A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EA01F822BF5E8715499D96 /* RootView.swift */; };
+		7ABC44F61E1ED92DE44A22F2 /* MenuAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A08D0C05FD9BFEC13A81B53 /* MenuAction.swift */; };
+		7CF2C9F90A0A87029E053879 /* TVPlatformTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DC8FE8E1BC095D81E552CA0 /* TVPlatformTypes.swift */; };
+		7D954329156E9245CA90FB19 /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18547B942566D8EF707F7D95 /* Catalog.swift */; };
+		7ED083C91E0F1BDC11F6FA8A /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51FA81B0338ED7FE93170FED /* DesignSystem.swift */; };
+		7EFF09C523225DBE55EEFADB /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B179E9092993A9C3CB077AC /* PlaybackEngine.swift */; };
+		7FB0226BECFE931A788AC767 /* QuickDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDE30B44412381FB239F75B6 /* QuickDetail.swift */; };
+		7FB23223A612B053FE600DDA /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B3BE081BBC7092DCD39A04 /* MainTabView.swift */; };
+		83A147751CCDD1DF1DFC6363 /* MediaStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F00DBFDEE5DE67F056C44FE /* MediaStream.swift */; };
+		83FC1D4EE521298DC4063632 /* TVVideoSurfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AFF160E2728BE9C7196A6AA /* TVVideoSurfaces.swift */; };
+		86AF7A7056AE308E549C0862 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC2B567B96A1B26AEF03FC60 /* LibraryView.swift */; };
+		88877EC6C4548B09C375CBFC /* Brand.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EF6E1ADAC8E2DE289E2FE690 /* Brand.xcassets */; };
+		8935076C03C4172CB67C2CF3 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5041E874ED64564AF6067D85 /* AppState.swift */; };
+		8F21755791A3424479F88FA4 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B3FDA76DB6243F4EACB69EE /* PlayerView.swift */; };
+		90D657D8F94CDA9081C1D4B0 /* MacTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A073C7904E34A70BFAB31AC /* MacTabs.swift */; };
+		90F881EBE61EEE3E2B3C2DBA /* AutoNextController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400D6A8FB3E36E0ED5063747 /* AutoNextController.swift */; };
+		9359E065166C5635615A023B /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A256CDD858F24AB40E8815E /* ServerSetupView.swift */; };
+		9483C7B2B9872B7CD9474FE6 /* CatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF98112678E33C01478C2923 /* CatalogTests.swift */; };
+		9A04DEF4F84A6AD263807BEB /* FocusGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CE88F9D76196BD3F2C7758A /* FocusGeometry.swift */; };
+		9C6346D042686D8ADF16570E /* MacPlayerHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1755AD228598E660EFDB2E /* MacPlayerHost.swift */; };
+		A0CCB57D7F19E89CA8BFB8FE /* TVRemoteFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C28200630D3D6A6B30BFEF3 /* TVRemoteFocus.swift */; };
+		A166CAF355E2D8FFB19E000B /* PlaybackWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82F35AFD3AA427210062693 /* PlaybackWait.swift */; };
+		A3F1CB4543C2F5F8640193FA /* NowPlayingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DC2515CDDDB5EEBBCDA510 /* NowPlayingCoordinator.swift */; };
+		A4AF8007FF1726E0146C665E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88A350376DE3985387C6E11E /* SettingsView.swift */; };
+		A69EBCDC25A534A194DA08B2 /* BuildProfileInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6793B1644228CA594C4A05A /* BuildProfileInfo.swift */; };
+		A711F670AE0C4945D644823E /* PlaybackModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACF3257323A339BF14247E48 /* PlaybackModels.swift */; };
+		A73AFE7A9FDBD5D2FD07A718 /* TVPlayerKitExports.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85A6A4D4B2CE63B9BBD2565 /* TVPlayerKitExports.swift */; };
+		AABE18E529EBF96A500F60D9 /* RemoteFocusEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 778EE6319B7A136FBD078187 /* RemoteFocusEngine.swift */; };
+		ABB446221825D058F0F4AB0F /* AnimeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D254870F1254A787F929A8A1 /* AnimeDetailView.swift */; };
+		AECD2E6A7DEF36BDE6883CA9 /* LibrarySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9846343F0A35B786380B33BD /* LibrarySnapshot.swift */; };
+		B679ACFD8FE7441497C30CF0 /* TopShelfFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12DD7B75F4C715D81EDED6C /* TopShelfFeed.swift */; };
+		B7747CCD9A6EB7CB40D787C8 /* BuildProfileInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6793B1644228CA594C4A05A /* BuildProfileInfo.swift */; };
+		B8774004F3B9AEDE586784F2 /* SeikaiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0024C2DCC9FAFACC87E47E81 /* SeikaiClient.swift */; };
+		B8CF8D31E27839448EDA564A /* MenuAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A08D0C05FD9BFEC13A81B53 /* MenuAction.swift */; };
+		BED843917EE1E051B282C2B0 /* MacPlatformTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62F9E4F4C3999A7BBEC44814 /* MacPlatformTypes.swift */; };
+		BF9FAB6BFBBF34F13FF54D7F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8B1893A872AF9B746C6D3855 /* Assets.xcassets */; };
+		C3520B6D17CCB8165C2D0E13 /* TVPlayerKitExports.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85A6A4D4B2CE63B9BBD2565 /* TVPlayerKitExports.swift */; };
+		C952F15C17E6B4FE729607E4 /* TVMediaSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AA4089A3B49BFD1C34D7FFD /* TVMediaSession.swift */; };
+		CAB4D98C8F19BEC39A4FCEE1 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8442E979C38BC5DAEB3F35A7 /* HomeView.swift */; };
+		CAE506DA8FE75A1A1E86EE72 /* ViewingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1068A17E4D7799F313EE068 /* ViewingModels.swift */; };
+		CB1B0061BA6538F230B33037 /* AVKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0A9336389E8C400CFFFF4438 /* AVKit.framework */; };
+		CB9BACA6E13A1D23EE8792EF /* SourceRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85205EF016DC6B6E479212EF /* SourceRecovery.swift */; };
+		CC3D10BF9AA4F38249E46ABF /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */; };
+		CE1124C861CCD31A4C6B8DE3 /* MacRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6135EF7C5ECF8778747CD6B5 /* MacRemote.swift */; };
+		D035766C3E8E42124230FD30 /* SeikaiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */; };
+		D3099DAFD017AA8F7C8415B3 /* AnimeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D254870F1254A787F929A8A1 /* AnimeDetailView.swift */; };
+		D36B7EAD4F6B11567627FF08 /* TVTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B765B52AE7E54E9E85ED00B /* TVTabs.swift */; };
+		D8BC6525B3D05A122DE9C7BA /* SourceRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85205EF016DC6B6E479212EF /* SourceRecovery.swift */; };
+		DD466DE2E3A407C7306916D9 /* PlayerRemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F01E11AA0990A6556DA6AFF /* PlayerRemoteTests.swift */; };
+		E67D482D6D4DC6F9AB6E4FF4 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8442E979C38BC5DAEB3F35A7 /* HomeView.swift */; };
+		EF8FE588D419AF27DE0BDB55 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 241D7731751CC5D5A1F481F5 /* Assets.xcassets */; };
+		EFD5893B8F4ED4F73DA4B620 /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD57ED6822E9A541CFC34B8F /* DiscoverView.swift */; };
+		F1F7FC3EB155A53223219CA5 /* MediaRangeReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C1E7F58FD11948C95D2BC17 /* MediaRangeReaderTests.swift */; };
+		F20FA91429AD9A61C9165852 /* TVPlayerKit in Frameworks */ = {isa = PBXBuildFile; productRef = DEC60DD0E377806EEE692680 /* TVPlayerKit */; };
+		F331B9A9E955A79B46723A32 /* MPVPlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D21AE6BD8BF0DB841B3B88B /* MPVPlaybackEngine.swift */; };
+		F4E85C1385A67DA281BF8418 /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A256CDD858F24AB40E8815E /* ServerSetupView.swift */; };
+		F6DC42C5EF2578C3DE641F64 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5041E874ED64564AF6067D85 /* AppState.swift */; };
+		FD8320B0002E2666A904D296 /* DiscoveryCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53B01F6CAD801E64FF3F73B8 /* DiscoveryCatalog.swift */; };
+		FDC6A1596AB31F5E294BF39E /* DiscoveryCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53B01F6CAD801E64FF3F73B8 /* DiscoveryCatalog.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		1F864A502F106B86DEED0416 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2980F17767B3C94F5A12B52B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6594EB9DC085CD2E8B971CB1;
+			remoteInfo = Seikai;
+		};
+		39F20B24161A997434696810 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2980F17767B3C94F5A12B52B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6594EB9DC085CD2E8B971CB1;
+			remoteInfo = Seikai;
+		};
+		7FBAF5FADA91226C30862BD7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2980F17767B3C94F5A12B52B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 06E305707C247661BCC5DA43;
+			remoteInfo = SeikaiMac;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0024C2DCC9FAFACC87E47E81 /* SeikaiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeikaiClient.swift; sourceTree = "<group>"; };
+		0552064F7972A45E949162FE /* LibraryRemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryRemoteTests.swift; sourceTree = "<group>"; };
+		08EA01F822BF5E8715499D96 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		0A9336389E8C400CFFFF4438 /* AVKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVKit.framework; path = System/Library/Frameworks/AVKit.framework; sourceTree = SDKROOT; };
+		0B179E9092993A9C3CB077AC /* PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEngine.swift; sourceTree = "<group>"; };
+		0F00DBFDEE5DE67F056C44FE /* MediaStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaStream.swift; sourceTree = "<group>"; };
+		145B9A87DA6C44AACAA76C52 /* BrowseRemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseRemoteTests.swift; sourceTree = "<group>"; };
+		18547B942566D8EF707F7D95 /* Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
+		18C51A36952099B42C51B49A /* MacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacApp.swift; sourceTree = "<group>"; };
+		1A073C7904E34A70BFAB31AC /* MacTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTabs.swift; sourceTree = "<group>"; };
+		1A08D0C05FD9BFEC13A81B53 /* MenuAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuAction.swift; sourceTree = "<group>"; };
+		1AA4089A3B49BFD1C34D7FFD /* TVMediaSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVMediaSession.swift; sourceTree = "<group>"; };
+		1CE88F9D76196BD3F2C7758A /* FocusGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusGeometry.swift; sourceTree = "<group>"; };
+		241D7731751CC5D5A1F481F5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		2B765B52AE7E54E9E85ED00B /* TVTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVTabs.swift; sourceTree = "<group>"; };
+		2BF413D3EA69D0F54DEBB0A3 /* Seikai.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Seikai.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2F01E11AA0990A6556DA6AFF /* PlayerRemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerRemoteTests.swift; sourceTree = "<group>"; };
+		3C28200630D3D6A6B30BFEF3 /* TVRemoteFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVRemoteFocus.swift; sourceTree = "<group>"; };
+		3D21AE6BD8BF0DB841B3B88B /* MPVPlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MPVPlaybackEngine.swift; sourceTree = "<group>"; };
+		3E541F8416700609E3C5580C /* RemoteFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteFocus.swift; sourceTree = "<group>"; };
+		400D6A8FB3E36E0ED5063747 /* AutoNextController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoNextController.swift; sourceTree = "<group>"; };
+		4233CDE1447E3C0584CBC78B /* MacDisplayMatching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDisplayMatching.swift; sourceTree = "<group>"; };
+		46BD4AD8ED718CF3D21ABA83 /* FocusGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusGeometryTests.swift; sourceTree = "<group>"; };
+		4C1E7F58FD11948C95D2BC17 /* MediaRangeReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaRangeReaderTests.swift; sourceTree = "<group>"; };
+		5041E874ED64564AF6067D85 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		51FA81B0338ED7FE93170FED /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
+		53B01F6CAD801E64FF3F73B8 /* DiscoveryCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryCatalog.swift; sourceTree = "<group>"; };
+		5766F1121C4D59C1D0DB2983 /* MacMediaSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMediaSession.swift; sourceTree = "<group>"; };
+		5AFF160E2728BE9C7196A6AA /* TVVideoSurfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVVideoSurfaces.swift; sourceTree = "<group>"; };
+		5B3FDA76DB6243F4EACB69EE /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
+		6135EF7C5ECF8778747CD6B5 /* MacRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRemote.swift; sourceTree = "<group>"; };
+		62F9E4F4C3999A7BBEC44814 /* MacPlatformTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlatformTypes.swift; sourceTree = "<group>"; };
+		6C9F76DB441E55C3967F21C4 /* MacVideoSurfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacVideoSurfaces.swift; sourceTree = "<group>"; };
+		6DC8FE8E1BC095D81E552CA0 /* TVPlatformTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlatformTypes.swift; sourceTree = "<group>"; };
+		72B2CEC5F0CEFDF979305298 /* BrowseViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseViews.swift; sourceTree = "<group>"; };
+		72FF2E30643677962567825B /* SeikaiUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SeikaiUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		73FBBC3A1767681DA04BBEF1 /* RemoteDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDriver.swift; sourceTree = "<group>"; };
+		75D84FBACA8940FF672C2F78 /* MediaRangeReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaRangeReader.swift; sourceTree = "<group>"; };
+		778EE6319B7A136FBD078187 /* RemoteFocusEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteFocusEngine.swift; sourceTree = "<group>"; };
+		7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePipeline.swift; sourceTree = "<group>"; };
+		8079E060DD696AF16B8FD48D /* SeikaiTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SeikaiTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8442E979C38BC5DAEB3F35A7 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		85205EF016DC6B6E479212EF /* SourceRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceRecovery.swift; sourceTree = "<group>"; };
+		88A350376DE3985387C6E11E /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		88DC2515CDDDB5EEBBCDA510 /* NowPlayingCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingCoordinator.swift; sourceTree = "<group>"; };
+		89171A27230AB64A5AB5EC56 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		8A256CDD858F24AB40E8815E /* ServerSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSetupView.swift; sourceTree = "<group>"; };
+		8B1893A872AF9B746C6D3855 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9500D07713A2C3C7DBAB35A2 /* TVRemoteCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVRemoteCapture.swift; sourceTree = "<group>"; };
+		9846343F0A35B786380B33BD /* LibrarySnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySnapshot.swift; sourceTree = "<group>"; };
+		AB4FD04DFAEC14FF5045D490 /* MacPlatformCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlatformCopy.swift; sourceTree = "<group>"; };
+		ACF3257323A339BF14247E48 /* PlaybackModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackModels.swift; sourceTree = "<group>"; };
+		AD57ED6822E9A541CFC34B8F /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
+		B6793B1644228CA594C4A05A /* BuildProfileInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildProfileInfo.swift; sourceTree = "<group>"; };
+		BC2B567B96A1B26AEF03FC60 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		BE3151713E9967917F765B1D /* TVPlatformCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlatformCopy.swift; sourceTree = "<group>"; };
+		D1068A17E4D7799F313EE068 /* ViewingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewingModels.swift; sourceTree = "<group>"; };
+		D12DD7B75F4C715D81EDED6C /* TopShelfFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelfFeed.swift; sourceTree = "<group>"; };
+		D254870F1254A787F929A8A1 /* AnimeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimeDetailView.swift; sourceTree = "<group>"; };
+		D2DC3D252EB24C65D768069A /* Seikai.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Seikai.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D46F55AE853B50E55F35B737 /* SeikaiMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SeikaiMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D82F35AFD3AA427210062693 /* PlaybackWait.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackWait.swift; sourceTree = "<group>"; };
+		DB835F084349F538CF1BA5B8 /* TVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVApp.swift; sourceTree = "<group>"; };
+		DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeikaiTests.swift; sourceTree = "<group>"; };
+		DDE30B44412381FB239F75B6 /* QuickDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickDetail.swift; sourceTree = "<group>"; };
+		DF1755AD228598E660EFDB2E /* MacPlayerHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlayerHost.swift; sourceTree = "<group>"; };
+		E6B3BE081BBC7092DCD39A04 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		EF6E1ADAC8E2DE289E2FE690 /* Brand.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Brand.xcassets; sourceTree = "<group>"; };
+		EF98112678E33C01478C2923 /* CatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogTests.swift; sourceTree = "<group>"; };
+		F6F1B5F93E7039EF7489A86F /* TVDisplayMatching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVDisplayMatching.swift; sourceTree = "<group>"; };
+		F8406AE5B2451DB5295D931F /* Defaults.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Defaults.xcconfig; sourceTree = "<group>"; };
+		F85A6A4D4B2CE63B9BBD2565 /* TVPlayerKitExports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlayerKitExports.swift; sourceTree = "<group>"; };
+		FE9238F84C5688A55F7821C8 /* SearchCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchCatalog.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		281CF0E7BF456C48F327F444 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				21C7DD3709C8FD9C60107098 /* MPVKit in Frameworks */,
+				F20FA91429AD9A61C9165852 /* TVPlayerKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		541CB4E2362D4BD45D52432F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				171CE11C504CEA7934C5FB00 /* MPVKit in Frameworks */,
+				223A9E204A7173D841D9F43D /* TVPlayerKit in Frameworks */,
+				CB1B0061BA6538F230B33037 /* AVKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0F5D35AE109B8C846026C7DA /* tvOS */ = {
+			isa = PBXGroup;
+			children = (
+				DB835F084349F538CF1BA5B8 /* TVApp.swift */,
+				F6F1B5F93E7039EF7489A86F /* TVDisplayMatching.swift */,
+				1AA4089A3B49BFD1C34D7FFD /* TVMediaSession.swift */,
+				BE3151713E9967917F765B1D /* TVPlatformCopy.swift */,
+				6DC8FE8E1BC095D81E552CA0 /* TVPlatformTypes.swift */,
+				9500D07713A2C3C7DBAB35A2 /* TVRemoteCapture.swift */,
+				3C28200630D3D6A6B30BFEF3 /* TVRemoteFocus.swift */,
+				2B765B52AE7E54E9E85ED00B /* TVTabs.swift */,
+				5AFF160E2728BE9C7196A6AA /* TVVideoSurfaces.swift */,
+			);
+			path = tvOS;
+			sourceTree = "<group>";
+		};
+		45CABD8B3568F7528FF4AE5A /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				F8406AE5B2451DB5295D931F /* Defaults.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		4E89A98CC663482D4EA55AD9 /* Player */ = {
+			isa = PBXGroup;
+			children = (
+				400D6A8FB3E36E0ED5063747 /* AutoNextController.swift */,
+				75D84FBACA8940FF672C2F78 /* MediaRangeReader.swift */,
+				0F00DBFDEE5DE67F056C44FE /* MediaStream.swift */,
+				3D21AE6BD8BF0DB841B3B88B /* MPVPlaybackEngine.swift */,
+				88DC2515CDDDB5EEBBCDA510 /* NowPlayingCoordinator.swift */,
+				0B179E9092993A9C3CB077AC /* PlaybackEngine.swift */,
+				ACF3257323A339BF14247E48 /* PlaybackModels.swift */,
+				D82F35AFD3AA427210062693 /* PlaybackWait.swift */,
+				85205EF016DC6B6E479212EF /* SourceRecovery.swift */,
+				F85A6A4D4B2CE63B9BBD2565 /* TVPlayerKitExports.swift */,
+			);
+			path = Player;
+			sourceTree = "<group>";
+		};
+		521D1263E83F84C2170EABD8 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				241D7731751CC5D5A1F481F5 /* Assets.xcassets */,
+				EF6E1ADAC8E2DE289E2FE690 /* Brand.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		5768B5B9321F8654F9D8D995 /* MacTests */ = {
+			isa = PBXGroup;
+			children = (
+				46BD4AD8ED718CF3D21ABA83 /* FocusGeometryTests.swift */,
+			);
+			path = MacTests;
+			sourceTree = "<group>";
+		};
+		74FC34DB26C569EE83BB5FC1 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				D254870F1254A787F929A8A1 /* AnimeDetailView.swift */,
+				72B2CEC5F0CEFDF979305298 /* BrowseViews.swift */,
+				51FA81B0338ED7FE93170FED /* DesignSystem.swift */,
+				AD57ED6822E9A541CFC34B8F /* DiscoverView.swift */,
+				8442E979C38BC5DAEB3F35A7 /* HomeView.swift */,
+				BC2B567B96A1B26AEF03FC60 /* LibraryView.swift */,
+				E6B3BE081BBC7092DCD39A04 /* MainTabView.swift */,
+				1A08D0C05FD9BFEC13A81B53 /* MenuAction.swift */,
+				5B3FDA76DB6243F4EACB69EE /* PlayerView.swift */,
+				DDE30B44412381FB239F75B6 /* QuickDetail.swift */,
+				8A256CDD858F24AB40E8815E /* ServerSetupView.swift */,
+				88A350376DE3985387C6E11E /* SettingsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		7993E266B74D93B25DB82750 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D2DC3D252EB24C65D768069A /* Seikai.app */,
+				2BF413D3EA69D0F54DEBB0A3 /* Seikai.app */,
+				D46F55AE853B50E55F35B737 /* SeikaiMacTests.xctest */,
+				8079E060DD696AF16B8FD48D /* SeikaiTests.xctest */,
+				72FF2E30643677962567825B /* SeikaiUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7E7E93D4F7801842ABCCCB81 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				5041E874ED64564AF6067D85 /* AppState.swift */,
+				53B01F6CAD801E64FF3F73B8 /* DiscoveryCatalog.swift */,
+				9846343F0A35B786380B33BD /* LibrarySnapshot.swift */,
+				08EA01F822BF5E8715499D96 /* RootView.swift */,
+				FE9238F84C5688A55F7821C8 /* SearchCatalog.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		8C3261973BC58FD2A13661D8 /* Platform */ = {
+			isa = PBXGroup;
+			children = (
+				CD36590A5FA4233EF0267F8B /* macOS */,
+				0F5D35AE109B8C846026C7DA /* tvOS */,
+			);
+			path = Platform;
+			sourceTree = "<group>";
+		};
+		A1FFD5696DDD6DEF3A8B6B06 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				B6793B1644228CA594C4A05A /* BuildProfileInfo.swift */,
+				7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		B463688936D3AE2FB15459D9 = {
+			isa = PBXGroup;
+			children = (
+				45CABD8B3568F7528FF4AE5A /* Config */,
+				5768B5B9321F8654F9D8D995 /* MacTests */,
+				D53A8675F67B97DC17EF882E /* Sources */,
+				E3BDE48EEA42889340806D43 /* Tests */,
+				C910A54FD9720D240D383C3A /* UITests */,
+				F5E2C51924481014A0D449B0 /* Frameworks */,
+				7993E266B74D93B25DB82750 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B8828DAAB62C072D7E5B7AB0 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				89171A27230AB64A5AB5EC56 /* KeychainStore.swift */,
+				D1068A17E4D7799F313EE068 /* ViewingModels.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		C910A54FD9720D240D383C3A /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				145B9A87DA6C44AACAA76C52 /* BrowseRemoteTests.swift */,
+				0552064F7972A45E949162FE /* LibraryRemoteTests.swift */,
+				2F01E11AA0990A6556DA6AFF /* PlayerRemoteTests.swift */,
+				73FBBC3A1767681DA04BBEF1 /* RemoteDriver.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		CD36590A5FA4233EF0267F8B /* macOS */ = {
+			isa = PBXGroup;
+			children = (
+				8B1893A872AF9B746C6D3855 /* Assets.xcassets */,
+				1CE88F9D76196BD3F2C7758A /* FocusGeometry.swift */,
+				18C51A36952099B42C51B49A /* MacApp.swift */,
+				4233CDE1447E3C0584CBC78B /* MacDisplayMatching.swift */,
+				5766F1121C4D59C1D0DB2983 /* MacMediaSession.swift */,
+				AB4FD04DFAEC14FF5045D490 /* MacPlatformCopy.swift */,
+				62F9E4F4C3999A7BBEC44814 /* MacPlatformTypes.swift */,
+				DF1755AD228598E660EFDB2E /* MacPlayerHost.swift */,
+				6135EF7C5ECF8778747CD6B5 /* MacRemote.swift */,
+				1A073C7904E34A70BFAB31AC /* MacTabs.swift */,
+				6C9F76DB441E55C3967F21C4 /* MacVideoSurfaces.swift */,
+				3E541F8416700609E3C5580C /* RemoteFocus.swift */,
+				778EE6319B7A136FBD078187 /* RemoteFocusEngine.swift */,
+				D12DD7B75F4C715D81EDED6C /* TopShelfFeed.swift */,
+			);
+			path = macOS;
+			sourceTree = "<group>";
+		};
+		D53A8675F67B97DC17EF882E /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				7E7E93D4F7801842ABCCCB81 /* App */,
+				B8828DAAB62C072D7E5B7AB0 /* Core */,
+				F998AED3F5850D3FF7985441 /* Networking */,
+				8C3261973BC58FD2A13661D8 /* Platform */,
+				4E89A98CC663482D4EA55AD9 /* Player */,
+				521D1263E83F84C2170EABD8 /* Resources */,
+				A1FFD5696DDD6DEF3A8B6B06 /* Services */,
+				74FC34DB26C569EE83BB5FC1 /* Views */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		E3BDE48EEA42889340806D43 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				EF98112678E33C01478C2923 /* CatalogTests.swift */,
+				4C1E7F58FD11948C95D2BC17 /* MediaRangeReaderTests.swift */,
+				DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		F5E2C51924481014A0D449B0 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				0A9336389E8C400CFFFF4438 /* AVKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		F998AED3F5850D3FF7985441 /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				18547B942566D8EF707F7D95 /* Catalog.swift */,
+				0024C2DCC9FAFACC87E47E81 /* SeikaiClient.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		06E305707C247661BCC5DA43 /* SeikaiMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6338186272DA41C09B8564E5 /* Build configuration list for PBXNativeTarget "SeikaiMac" */;
+			buildPhases = (
+				A9E4293E9E18913F02FE51FD /* Sources */,
+				0F987A9818F577D44113F8A0 /* Resources */,
+				281CF0E7BF456C48F327F444 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SeikaiMac;
+			packageProductDependencies = (
+				0415C0B679C78D640EA99739 /* MPVKit */,
+				DEC60DD0E377806EEE692680 /* TVPlayerKit */,
+			);
+			productName = SeikaiMac;
+			productReference = 2BF413D3EA69D0F54DEBB0A3 /* Seikai.app */;
+			productType = "com.apple.product-type.application";
+		};
+		52473AF572C67C38191C3F28 /* SeikaiMacTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C8C1E9ADC4A726ECBBD5B3D0 /* Build configuration list for PBXNativeTarget "SeikaiMacTests" */;
+			buildPhases = (
+				867769699A12A04673232909 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CDAC012A081A3BACD092F768 /* PBXTargetDependency */,
+			);
+			name = SeikaiMacTests;
+			packageProductDependencies = (
+			);
+			productName = SeikaiMacTests;
+			productReference = D46F55AE853B50E55F35B737 /* SeikaiMacTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		6594EB9DC085CD2E8B971CB1 /* Seikai */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 583DCF296E58C561E3506B74 /* Build configuration list for PBXNativeTarget "Seikai" */;
+			buildPhases = (
+				3BF38A76756F722AE18F8DF3 /* Sources */,
+				CECC83FE9CB117E48EF01414 /* Resources */,
+				541CB4E2362D4BD45D52432F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Seikai;
+			packageProductDependencies = (
+				CE61790940FE6F875FEA3F52 /* MPVKit */,
+				F99C0A64F9C6C1EED5203D8A /* TVPlayerKit */,
+			);
+			productName = Seikai;
+			productReference = D2DC3D252EB24C65D768069A /* Seikai.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E8C096F86F82765D1D0C1158 /* SeikaiUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 05B73965638692822E48F089 /* Build configuration list for PBXNativeTarget "SeikaiUITests" */;
+			buildPhases = (
+				033FB546DF5FD15926EB879C /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C3D44315DC73C5A08067A82B /* PBXTargetDependency */,
+			);
+			name = SeikaiUITests;
+			packageProductDependencies = (
+			);
+			productName = SeikaiUITests;
+			productReference = 72FF2E30643677962567825B /* SeikaiUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		FA09CD8794726D293C6A4DAA /* SeikaiTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F12967234A977E20B23C3944 /* Build configuration list for PBXNativeTarget "SeikaiTests" */;
+			buildPhases = (
+				762828BE384B0607C937B09C /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D626D1756FBC68CF4EA115B4 /* PBXTargetDependency */,
+			);
+			name = SeikaiTests;
+			packageProductDependencies = (
+			);
+			productName = SeikaiTests;
+			productReference = 8079E060DD696AF16B8FD48D /* SeikaiTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		2980F17767B3C94F5A12B52B /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					06E305707C247661BCC5DA43 = {
+						ProvisioningStyle = Automatic;
+					};
+					52473AF572C67C38191C3F28 = {
+						ProvisioningStyle = Automatic;
+					};
+					6594EB9DC085CD2E8B971CB1 = {
+						ProvisioningStyle = Automatic;
+					};
+					E8C096F86F82765D1D0C1158 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 6594EB9DC085CD2E8B971CB1;
+					};
+					FA09CD8794726D293C6A4DAA = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 98C6ECE1F764DCDB291558B4 /* Build configuration list for PBXProject "Seikai" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = B463688936D3AE2FB15459D9;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */,
+				D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7993E266B74D93B25DB82750 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6594EB9DC085CD2E8B971CB1 /* Seikai */,
+				FA09CD8794726D293C6A4DAA /* SeikaiTests */,
+				E8C096F86F82765D1D0C1158 /* SeikaiUITests */,
+				06E305707C247661BCC5DA43 /* SeikaiMac */,
+				52473AF572C67C38191C3F28 /* SeikaiMacTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0F987A9818F577D44113F8A0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BF9FAB6BFBBF34F13FF54D7F /* Assets.xcassets in Resources */,
+				88877EC6C4548B09C375CBFC /* Brand.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CECC83FE9CB117E48EF01414 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EF8FE588D419AF27DE0BDB55 /* Assets.xcassets in Resources */,
+				44F569842CA0CF00151EAF2D /* Brand.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		033FB546DF5FD15926EB879C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5415A52B549AB60742860E5C /* BrowseRemoteTests.swift in Sources */,
+				3D0E8CD7BB5E7A306492AADB /* LibraryRemoteTests.swift in Sources */,
+				DD466DE2E3A407C7306916D9 /* PlayerRemoteTests.swift in Sources */,
+				56212AFD8E131C15302A4A5E /* RemoteDriver.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3BF38A76756F722AE18F8DF3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ABB446221825D058F0F4AB0F /* AnimeDetailView.swift in Sources */,
+				F6DC42C5EF2578C3DE641F64 /* AppState.swift in Sources */,
+				90F881EBE61EEE3E2B3C2DBA /* AutoNextController.swift in Sources */,
+				1BDEF7795BAA22CD0D1062C9 /* BrowseViews.swift in Sources */,
+				A69EBCDC25A534A194DA08B2 /* BuildProfileInfo.swift in Sources */,
+				7D954329156E9245CA90FB19 /* Catalog.swift in Sources */,
+				7ED083C91E0F1BDC11F6FA8A /* DesignSystem.swift in Sources */,
+				47C15F20E6F7AF3E0F4ACE81 /* DiscoverView.swift in Sources */,
+				FD8320B0002E2666A904D296 /* DiscoveryCatalog.swift in Sources */,
+				CAB4D98C8F19BEC39A4FCEE1 /* HomeView.swift in Sources */,
+				CC3D10BF9AA4F38249E46ABF /* ImagePipeline.swift in Sources */,
+				67BCA0591EDCB167AE975885 /* KeychainStore.swift in Sources */,
+				0E8776D9B817D16A5974F366 /* LibrarySnapshot.swift in Sources */,
+				092C34CDF26A12FA56108C74 /* LibraryView.swift in Sources */,
+				67922DAE2DD7906A66D5A167 /* MPVPlaybackEngine.swift in Sources */,
+				7FB23223A612B053FE600DDA /* MainTabView.swift in Sources */,
+				260829EA73D8E3425C072856 /* MediaRangeReader.swift in Sources */,
+				83A147751CCDD1DF1DFC6363 /* MediaStream.swift in Sources */,
+				B8CF8D31E27839448EDA564A /* MenuAction.swift in Sources */,
+				586D0B6CDB98EF954C5BB313 /* NowPlayingCoordinator.swift in Sources */,
+				7EFF09C523225DBE55EEFADB /* PlaybackEngine.swift in Sources */,
+				A711F670AE0C4945D644823E /* PlaybackModels.swift in Sources */,
+				0ACDCAE1AE9BA58541320095 /* PlaybackWait.swift in Sources */,
+				1EE8BFCE324B91733FFDFA6C /* PlayerView.swift in Sources */,
+				7FB0226BECFE931A788AC767 /* QuickDetail.swift in Sources */,
+				60589B99E2F0E1408FD23925 /* RootView.swift in Sources */,
+				1A8D414CCC4AC2D17E4736FE /* SearchCatalog.swift in Sources */,
+				B8774004F3B9AEDE586784F2 /* SeikaiClient.swift in Sources */,
+				F4E85C1385A67DA281BF8418 /* ServerSetupView.swift in Sources */,
+				A4AF8007FF1726E0146C665E /* SettingsView.swift in Sources */,
+				D8BC6525B3D05A122DE9C7BA /* SourceRecovery.swift in Sources */,
+				286156499290956964372B61 /* TVApp.swift in Sources */,
+				08E41CFEF429DB74570CD6DB /* TVDisplayMatching.swift in Sources */,
+				C952F15C17E6B4FE729607E4 /* TVMediaSession.swift in Sources */,
+				43930CE248CF0537A2A4733D /* TVPlatformCopy.swift in Sources */,
+				7CF2C9F90A0A87029E053879 /* TVPlatformTypes.swift in Sources */,
+				A73AFE7A9FDBD5D2FD07A718 /* TVPlayerKitExports.swift in Sources */,
+				2732211489E9D8D8BAFCB900 /* TVRemoteCapture.swift in Sources */,
+				A0CCB57D7F19E89CA8BFB8FE /* TVRemoteFocus.swift in Sources */,
+				D36B7EAD4F6B11567627FF08 /* TVTabs.swift in Sources */,
+				83FC1D4EE521298DC4063632 /* TVVideoSurfaces.swift in Sources */,
+				2CF42DB5099685642A06E0ED /* ViewingModels.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		762828BE384B0607C937B09C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9483C7B2B9872B7CD9474FE6 /* CatalogTests.swift in Sources */,
+				124D2C80E1730903AF21CA3E /* MediaRangeReaderTests.swift in Sources */,
+				D035766C3E8E42124230FD30 /* SeikaiTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		867769699A12A04673232909 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3AD72A2043B011377F21E233 /* CatalogTests.swift in Sources */,
+				0B2CB0DEBF93828C545F438F /* FocusGeometryTests.swift in Sources */,
+				F1F7FC3EB155A53223219CA5 /* MediaRangeReaderTests.swift in Sources */,
+				52CE948B4F394DD9D376C9B1 /* SeikaiTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A9E4293E9E18913F02FE51FD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D3099DAFD017AA8F7C8415B3 /* AnimeDetailView.swift in Sources */,
+				8935076C03C4172CB67C2CF3 /* AppState.swift in Sources */,
+				06A06182850B4FAC960168D8 /* AutoNextController.swift in Sources */,
+				2A9880B3139641416A9F6764 /* BrowseViews.swift in Sources */,
+				B7747CCD9A6EB7CB40D787C8 /* BuildProfileInfo.swift in Sources */,
+				1350BB8285781EF0D65EAFEF /* Catalog.swift in Sources */,
+				2731A1DF1CCFEC95C7D21785 /* DesignSystem.swift in Sources */,
+				EFD5893B8F4ED4F73DA4B620 /* DiscoverView.swift in Sources */,
+				FDC6A1596AB31F5E294BF39E /* DiscoveryCatalog.swift in Sources */,
+				9A04DEF4F84A6AD263807BEB /* FocusGeometry.swift in Sources */,
+				E67D482D6D4DC6F9AB6E4FF4 /* HomeView.swift in Sources */,
+				7471D564AABB89FC1572F279 /* ImagePipeline.swift in Sources */,
+				2DB02B02B888F5974EFFCD7F /* KeychainStore.swift in Sources */,
+				AECD2E6A7DEF36BDE6883CA9 /* LibrarySnapshot.swift in Sources */,
+				86AF7A7056AE308E549C0862 /* LibraryView.swift in Sources */,
+				F331B9A9E955A79B46723A32 /* MPVPlaybackEngine.swift in Sources */,
+				3AFDE978958B45AF90087D91 /* MacApp.swift in Sources */,
+				385E2B68D55FBC8E8523BBA3 /* MacDisplayMatching.swift in Sources */,
+				30DCBB07ED271074084BCF44 /* MacMediaSession.swift in Sources */,
+				3E740233CBC6D0F399346AE4 /* MacPlatformCopy.swift in Sources */,
+				BED843917EE1E051B282C2B0 /* MacPlatformTypes.swift in Sources */,
+				9C6346D042686D8ADF16570E /* MacPlayerHost.swift in Sources */,
+				CE1124C861CCD31A4C6B8DE3 /* MacRemote.swift in Sources */,
+				90D657D8F94CDA9081C1D4B0 /* MacTabs.swift in Sources */,
+				5482C720CFDA839579F99CBE /* MacVideoSurfaces.swift in Sources */,
+				237CD7E3925D4F6D6E8F417A /* MainTabView.swift in Sources */,
+				01D830422F3A3CC6C90D07ED /* MediaRangeReader.swift in Sources */,
+				28247217CF7C4E8A354028A0 /* MediaStream.swift in Sources */,
+				7ABC44F61E1ED92DE44A22F2 /* MenuAction.swift in Sources */,
+				A3F1CB4543C2F5F8640193FA /* NowPlayingCoordinator.swift in Sources */,
+				67BFB4C8410428F7A09FF9D2 /* PlaybackEngine.swift in Sources */,
+				4C9B3D15F7EA55A883CE7ED2 /* PlaybackModels.swift in Sources */,
+				A166CAF355E2D8FFB19E000B /* PlaybackWait.swift in Sources */,
+				8F21755791A3424479F88FA4 /* PlayerView.swift in Sources */,
+				4E872FBE5CA40E2665F0BC18 /* QuickDetail.swift in Sources */,
+				4F124BF8CE1FD79C80951F05 /* RemoteFocus.swift in Sources */,
+				AABE18E529EBF96A500F60D9 /* RemoteFocusEngine.swift in Sources */,
+				74D17A74D8E658844909E72A /* RootView.swift in Sources */,
+				3BCA96F9C1F2794EC9889805 /* SearchCatalog.swift in Sources */,
+				28975CBCD88A63F577C81423 /* SeikaiClient.swift in Sources */,
+				9359E065166C5635615A023B /* ServerSetupView.swift in Sources */,
+				6045AAD5681D5AD6740AF000 /* SettingsView.swift in Sources */,
+				CB9BACA6E13A1D23EE8792EF /* SourceRecovery.swift in Sources */,
+				C3520B6D17CCB8165C2D0E13 /* TVPlayerKitExports.swift in Sources */,
+				B679ACFD8FE7441497C30CF0 /* TopShelfFeed.swift in Sources */,
+				CAE506DA8FE75A1A1E86EE72 /* ViewingModels.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C3D44315DC73C5A08067A82B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6594EB9DC085CD2E8B971CB1 /* Seikai */;
+			targetProxy = 1F864A502F106B86DEED0416 /* PBXContainerItemProxy */;
+		};
+		CDAC012A081A3BACD092F768 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 06E305707C247661BCC5DA43 /* SeikaiMac */;
+			targetProxy = 7FBAF5FADA91226C30862BD7 /* PBXContainerItemProxy */;
+		};
+		D626D1756FBC68CF4EA115B4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6594EB9DC085CD2E8B971CB1 /* Seikai */;
+			targetProxy = 39F20B24161A997434696810 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1AB9FC308F1D7F0A4CF0EE62 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_TV_BUNDLE_ID).uitests";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = Seikai;
+			};
+			name = Release;
+		};
+		3A94921301061271EC6A4453 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Sources/Platform/tvOS/TVInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Seikai;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Wl,-needed_framework,AVKit",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_TV_BUNDLE_ID)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
+		3EAC645EFCBF97CE50BCC881 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_TV_BUNDLE_ID).tests";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Seikai.app/Seikai";
+			};
+			name = Release;
+		};
+		48405C1ECF381C936BDA559D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F8406AE5B2451DB5295D931F /* Defaults.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 6.0;
+				TVOS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Debug;
+		};
+		78B6D00D6E22C84B0655E6AA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_TV_BUNDLE_ID).uitests";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = Seikai;
+			};
+			name = Debug;
+		};
+		9116C7D441F851C6C8FE29F2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Sources/Platform/tvOS/TVInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Seikai;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Wl,-needed_framework,AVKit",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_TV_BUNDLE_ID)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
+		};
+		9B38A93667A7EBF4AA395D9E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Sources/Platform/macOS/MacInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Seikai;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_MAC_BUNDLE_ID)";
+				PRODUCT_MODULE_NAME = Seikai;
+				PRODUCT_NAME = Seikai;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		9BA1B0FFC4B7A6440928018E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Sources/Platform/macOS/MacInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Seikai;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_MAC_BUNDLE_ID)";
+				PRODUCT_MODULE_NAME = Seikai;
+				PRODUCT_NAME = Seikai;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		9F7E3E77F461B000F9023716 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_TV_BUNDLE_ID).tests";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Seikai.app/Seikai";
+			};
+			name = Debug;
+		};
+		AE332564042AC7C3FC2F58E3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F8406AE5B2451DB5295D931F /* Defaults.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 6.0;
+				TVOS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Release;
+		};
+		C56F6CE015CE7F3E29C400F0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_MAC_BUNDLE_ID).tests";
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Seikai.app/Contents/MacOS/Seikai";
+			};
+			name = Debug;
+		};
+		C8BB0029BBE7230CFA378848 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SEIKAI_MAC_BUNDLE_ID).tests";
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Seikai.app/Contents/MacOS/Seikai";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		05B73965638692822E48F089 /* Build configuration list for PBXNativeTarget "SeikaiUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				78B6D00D6E22C84B0655E6AA /* Debug */,
+				1AB9FC308F1D7F0A4CF0EE62 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		583DCF296E58C561E3506B74 /* Build configuration list for PBXNativeTarget "Seikai" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9116C7D441F851C6C8FE29F2 /* Debug */,
+				3A94921301061271EC6A4453 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6338186272DA41C09B8564E5 /* Build configuration list for PBXNativeTarget "SeikaiMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9BA1B0FFC4B7A6440928018E /* Debug */,
+				9B38A93667A7EBF4AA395D9E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		98C6ECE1F764DCDB291558B4 /* Build configuration list for PBXProject "Seikai" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				48405C1ECF381C936BDA559D /* Debug */,
+				AE332564042AC7C3FC2F58E3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C8C1E9ADC4A726ECBBD5B3D0 /* Build configuration list for PBXNativeTarget "SeikaiMacTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C56F6CE015CE7F3E29C400F0 /* Debug */,
+				C8BB0029BBE7230CFA378848 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F12967234A977E20B23C3944 /* Build configuration list for PBXNativeTarget "SeikaiTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9F7E3E77F461B000F9023716 /* Debug */,
+				3EAC645EFCBF97CE50BCC881 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/mpvkit/MPVKit";
+			requirement = {
+				kind = exactVersion;
+				version = "1.1.0-n9.0.2";
+			};
+		};
+		D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Cufee/tv-kit.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.3.25;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0415C0B679C78D640EA99739 /* MPVKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */;
+			productName = MPVKit;
+		};
+		CE61790940FE6F875FEA3F52 /* MPVKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */;
+			productName = MPVKit;
+		};
+		DEC60DD0E377806EEE692680 /* TVPlayerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
+			productName = TVPlayerKit;
+		};
+		F99C0A64F9C6C1EED5203D8A /* TVPlayerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
+			productName = TVPlayerKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 2980F17767B3C94F5A12B52B /* Project object */;
+}
