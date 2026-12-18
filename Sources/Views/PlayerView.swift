@@ -63,16 +63,14 @@ final class SeikaiPlayerSession: PlayerSession {
 
     var playingTitles: PlayerTitles? {
         guard let item = app.activeItem else { return nil }
-        let episodeLine = item.episodeTitle == "Episode \(item.episodeNumber)"
-            ? item.episodeTitle
-            : "E\(item.episodeNumber) · \(item.episodeTitle)"
+        let episodeLine = app.pendingEpisode.map(app.episodeTitles.label) ?? item.episodeTitle
         let details = [app.activeSource?.originLabel].compactMap { $0 } + app.engine.streamDetails
         return PlayerTitles(title: item.animeTitle, subtitle: episodeLine,
                             detail: details.isEmpty ? nil : details.joined(separator: " · "))
     }
 
     var startingTitles: PlayerTitles {
-        PlayerTitles(title: app.activeAnime?.displayTitle, subtitle: app.pendingEpisode?.numberedTitle)
+        PlayerTitles(title: app.activeAnime?.displayTitle, subtitle: app.pendingEpisode.map(app.episodeTitles.label))
     }
 
     /// "Northern Skies  ·  E5"
@@ -147,7 +145,7 @@ final class SeikaiPlayerSession: PlayerSession {
         guard let next = app.nextEpisodeInQueue else { return nil }
         let anime = app.activeAnime
         return PlayerUpNext(
-            title: next.numberedTitle,
+            title: app.episodeTitles.label(for: next),
             shortLabel: "E\(next.episodeNumber)",
             artwork: TVArtwork(url: next.thumbnailURL,
                                tintHex: anime?.coverImage?.color, isStill: next.thumbnailURL != nil)
@@ -206,8 +204,7 @@ final class SeikaiPlayerSession: PlayerSession {
         guard let item = app.activeItem else { return }
         NowPlayingCoordinator.shared.updateNowPlaying(
             animeTitle: item.animeTitle,
-            episodeNumber: item.episodeNumber,
-            episodeTitle: item.episodeTitle,
+            episodeTitle: app.pendingEpisode.map(app.episodeTitles.label) ?? item.episodeTitle,
             currentTime: currentTime,
             duration: duration,
             isPlaying: isPlaying,
@@ -399,7 +396,7 @@ private struct EpisodesPanel: View {
             EpisodeCardLabel(
                 episode: episode,
                 tintHex: appState.activeAnime?.coverImage?.color,
-                title: episode.numberedTitle,
+                title: appState.episodeTitles.label(for: episode),
                 subtitle: isCurrent ? "Now playing" : minutes.map { "\($0) min left" },
                 progress: fraction,
                 isWatched: !isCurrent && completed,

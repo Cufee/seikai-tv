@@ -737,6 +737,42 @@ final class SeikaiContractTests: XCTestCase {
         return SeikaiClient(grant: grant, configuration: configuration, revoked: revoked)
     }
 
+    func testOptionalEpisodeTitlesMatchFullIDsAndKeepCatalogNames() async throws {
+        let api = client()
+        let show = try JSONDecoder().decode(BaseAnime.self, from: Data(#"{"id":7}"#.utf8))
+        RecordingProtocol.statuses.withLock { $0 = [200, 404] }
+        RecordingProtocol.body.withLock {
+            $0 = Data(#"{"titles":{"7:3":"Night Train","7:4":"  ","8:5":"Wrong show","7:6":"Episode 6"}}"#.utf8)
+        }
+        let titles = await api.episodeTitles(7)
+        let request = try XCTUnwrap(RecordingProtocol.requests.withLock { $0.first })
+        XCTAssertEqual(request.url, try SeikaiClient.resolve("/v1/shows/7/episode-titles"))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture")
+        let third = AnimeEpisode(media: show, number: 3, title: "Episode 3")
+        XCTAssertEqual(titles.label(for: third), "E3 · Night Train")
+        XCTAssertEqual(titles.label(for: AnimeEpisode(media: show, number: 3, title: "Dawn")), "E3 · Dawn")
+        for number in 4...6 {
+            XCTAssertEqual(titles.label(for: AnimeEpisode(media: show, number: number)), "Episode \(number)")
+        }
+        let missing = await api.episodeTitles(7)
+        XCTAssertEqual(missing.label(for: third), "Episode 3")
+    }
+
+    func testStartDistinguishesMismatchedReleaseFromTemporaryFailure() async throws {
+        let api = client()
+        let source = try JSONDecoder().decode(Release.self, from: Data(#"{"id":"abc","title":"HD"}"#.utf8))
+        RecordingProtocol.statuses.withLock { $0 = [422, 503] }
+        for expected in [422, 503] {
+            do {
+                _ = try await api.start("7:3", source: source)
+                XCTFail("Expected a failed start")
+            } catch SeikaiClientError.httpError(let status, let message) {
+                XCTAssertEqual(status, expected)
+                XCTAssertTrue(message.contains(expected == 422 ? "another source" : "Try again"))
+            }
+        }
+    }
+
     func testSkipModeHonorsExplicitChoiceBeforeLegacySwitch() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

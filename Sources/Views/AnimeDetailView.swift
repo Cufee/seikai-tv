@@ -103,6 +103,7 @@ struct AnimeDetailView: View {
         entry = loadedEntry
         episodes = loadedEpisodes
         phase = .loaded
+        if !episodes.isEmpty { appState.loadEpisodeTitles(for: anime.id) }
         if !quiet, nextUp != nil, focus == .list || focus == nil {
             focus = .play
         } else if nextUp == nil, !viewerMoved, focus == .play || focus == nil {
@@ -289,7 +290,7 @@ struct AnimeDetailView: View {
             EpisodeCardLabel(
                 episode: episode,
                 tintHex: show.coverImage?.color,
-                title: episode.numberedTitle,
+                title: appState.episodeTitles.label(for: episode),
                 subtitle: minutes.map { "\($0) min left" },
                 progress: fraction,
                 isWatched: isWatched

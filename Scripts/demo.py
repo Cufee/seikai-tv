@@ -187,6 +187,11 @@ def api(method, path, query, body):
     route, _, key = path.rpartition("/")
     if method == "GET" and route == "/v1/shows":
         return dict(show=SHOWS[key], episodes=EPISODES[key], stale=False)
+    if method == "GET" and key == "episode-titles" and route.startswith("/v1/shows/"):
+        show = route.removeprefix("/v1/shows/")
+        if show not in SHOWS:
+            return 404
+        return dict(titles={"1:5": "The Lost Ticket", "1:6": "A Station Above the Clouds"} if show == "1" else {})
     if route == "/v1/me/list" and key in SHOWS:
         if method == "DELETE":
             library.pop(key, None)

@@ -28,6 +28,8 @@ public final class AppState {
     public var libraryPhase: LoadPhase = .idle
     public var refreshError: String?
     var detailError: String?
+    private(set) var episodeTitles = EpisodeTitles()
+    private var titleLookup: (show: Int, task: Task<Void, Never>)?
     public let discovery = DiscoveryCatalog()
     public let search = SearchCatalog()
     public var continueWatchingEpisodes: [AnimeEpisode] { library.continueWatching }
@@ -256,6 +258,9 @@ public final class AppState {
         libraryPhase = .idle
         refreshError = nil
         detailError = nil
+        titleLookup?.task.cancel()
+        titleLookup = nil
+        episodeTitles = EpisodeTitles()
         detailTabs = []
         selectedTab = .home
         debugDetailMediaId = nil
@@ -441,6 +446,18 @@ public final class AppState {
         }
     }
 
+    /// Details and the player share one optional lookup without delaying playback.
+    func loadEpisodeTitles(for show: Int) {
+        guard isConnected, titleLookup?.show != show else { return }
+        titleLookup?.task.cancel()
+        episodeTitles = EpisodeTitles()
+        titleLookup = (show, Task { [weak self, client] in
+            let titles = await client.episodeTitles(show)
+            guard !Task.isCancelled, self?.client === client else { return }
+            self?.episodeTitles = titles
+        })
+    }
+
     /// The episode Play starts: the one in progress, else the next one. Never one that hasn't aired.
     public func nextUpEpisode(mediaId: Int, entry: AnimeEntry?, episodes all: [AnimeEpisode], anime: BaseAnime? = nil) -> AnimeEpisode? {
         let show = entry?.media ?? anime
@@ -596,6 +613,7 @@ public final class AppState {
             return
         }
         pendingEpisode = selected
+        loadEpisodeTitles(for: anime.id)
         streamActivity = .findingRelease
         await loadSourcesForCurrentEpisode()
         guard generation == playGeneration else { return }
@@ -680,6 +698,10 @@ public final class AppState {
             startPlaybackMonitor()
         } catch {
             guard generation == playGeneration else { return }
+            if case SeikaiClientError.httpError(422, _) = error {
+                availableSources.removeAll { $0.id == source.id }
+                activeSource = nil
+            }
             if let alternative = availableSources.first(where: { !isCurrentSource($0) }),
                sourceRecovery.failoverAfterFailedStart(resumeAt: position ?? 0) != .none {
                 recoveryNotice = "Trying \(alternative.title)"

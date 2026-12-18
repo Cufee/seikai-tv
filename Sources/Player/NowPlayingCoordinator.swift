@@ -58,7 +58,6 @@ public final class NowPlayingCoordinator {
 
     public func updateNowPlaying(
         animeTitle: String,
-        episodeNumber: Int,
         episodeTitle: String,
         currentTime: Double,
         duration: Double,
@@ -66,7 +65,7 @@ public final class NowPlayingCoordinator {
         rate: Float = 1.0
     ) {
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: episodeNumber > 0 ? "E\(episodeNumber) · \(episodeTitle)" : episodeTitle,
+            MPMediaItemPropertyTitle: episodeTitle,
             MPMediaItemPropertyAlbumTitle: animeTitle,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPMediaItemPropertyPlaybackDuration: max(0, duration),

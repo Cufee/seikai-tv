@@ -397,7 +397,6 @@ struct RemoteInputTesterView: View {
             }
             NowPlayingCoordinator.shared.updateNowPlaying(
                 animeTitle: "Seikai",
-                episodeNumber: 0,
                 episodeTitle: "Remote Input Tester",
                 currentTime: 0,
                 duration: 60,

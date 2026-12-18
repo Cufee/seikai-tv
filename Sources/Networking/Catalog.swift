@@ -11,6 +11,10 @@ extension SeikaiClient {
         return try detail.entry(for: id, artwork: artwork)
     }
 
+    func episodeTitles(_ id: Int) async -> EpisodeTitles {
+        (try? await get("/v1/shows/\(id)/episode-titles")) ?? EpisodeTitles()
+    }
+
     public func setListStatus(mediaId: Int, status: String?) async throws {
         let path = "/v1/me/list/\(mediaId)"
         guard let status else {
@@ -162,6 +166,19 @@ struct CatalogShow: Decodable, Sendable {
             description: description, genres: genres, synonyms: nil, duration: nil, isAdult: false,
             countryOfOrigin: nil, startDate: nil, nextAiringEpisode: nil
         )
+    }
+}
+
+struct EpisodeTitles: Decodable, Sendable {
+    private let titles: [String: String]
+
+    init() { titles = [:] }
+
+    func label(for episode: AnimeEpisode) -> String {
+        guard episode.resolvedTitle == nil, let id = episode.baseAnime?.id,
+              let title = titles["\(id):\(episode.episodeNumber)"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty, title != episode.numberedTitle else { return episode.numberedTitle }
+        return "E\(episode.episodeNumber) · \(title)"
     }
 }
 

@@ -232,6 +232,9 @@ public final class SeikaiClient: Sendable {
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         let code = http.statusCode
         if code == 401, let grant { await revoked(grant.deviceId) }
+        if code == 422, url.path == "/v1/playbacks" {
+            throw SeikaiClientError.httpError(code, "This release doesn’t match the episode. Choose another source.")
+        }
         if code == 429 || code == 503 {
             let delay = Self.retryDelay(http, fallback: 15)
             if url.path == "/v1/browse" || url.path.hasPrefix("/v1/shows/") {
