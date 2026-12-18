@@ -166,7 +166,9 @@ struct HomeView: View {
         // The spotlight describes whichever Continue Watching card has focus.
         .onChange(of: focusedContinueID) { _, id in
             RemoteFocusTrace.note("home.continue focus=\(id.map(String.init) ?? "nil")")
-            guard let id, clock.shows.contains(id), id != clock.shows[position] else { return }
+            guard let id else { return }
+            heroShouldClaimFocus = false
+            guard clock.shows.contains(id), id != clock.shows[position] else { return }
             withAnimation(.easeInOut(duration: 0.45)) { heroID = id }
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 120 } action: { _, scrolled in
@@ -385,14 +387,17 @@ struct HeroView: View {
         .task(id: readyForFocus) {
             // Cached Home can arrive before tvOS accepts focus. Don't reclaim it after navigation.
             guard claimsFocus, readyForFocus else { return }
-            claimsFocus = false
-            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-            if appState.selectedTab == .home, !appState.isPlayerPresented, focusedButton == nil {
+            for _ in 0..<3 {
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                guard claimsFocus, focusedButton == nil, appState.selectedTab == .home,
+                      !appState.isPlayerPresented else { return }
                 focusedButton = canPlay ? .play : .details
             }
         }
+        .onDisappear { claimsFocus = false }
         .onChange(of: focusedButton) { oldValue, newValue in
             hasFocus = newValue != nil
+            if hasFocus { claimsFocus = false }
             // Arriving from the tab bar or a shelf always lands on the play button, whichever pill
             // happens to be geometrically closer. Coming back from the show's page is not arriving.
             if canPlay, oldValue == nil, newValue == .details, !returnsToDetails { focusedButton = .play }
