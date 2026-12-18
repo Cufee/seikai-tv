@@ -359,119 +359,45 @@ final class SeikaiTests: XCTestCase {
     // MARK: - Change Source & Bounded Stall Recovery
 
     func testStallRecoveryControllerDistinguishesBriefBufferingPauseSeekAndManualChoice() {
-        var ctrl = StallRecoveryController(stallThresholdSeconds: 18, maxCurrentSourceRetries: 1, maxAutomaticSourceSwitches: 1)
-        ctrl.resetForNewEpisode(initialResumeTime: 300)
-
-        // Advance playback to 412.5 s so lastConfirmedPlayhead is tracked accurately.
-        XCTAssertEqual(
-            ctrl.evaluate(now: 10, currentTime: 412.5, status: .playing, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 100, hasActiveDownloadSpeed: true, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(ctrl.lastConfirmedPlayhead, 412.5)
-
-        // Brief buffering (< 18 s) does not trigger recovery.
-        XCTAssertEqual(
-            ctrl.evaluate(now: 20, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(
-            ctrl.evaluate(now: 35, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-
-        // Active download speed resets the stall clock (making progress, not stalled).
-        XCTAssertEqual(
-            ctrl.evaluate(now: 40, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 10, hasActiveDownloadSpeed: true, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(
-            ctrl.evaluate(now: 55, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 10, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-
-        // User pause and scrubbing reset the stall clock and never trigger recovery.
-        XCTAssertEqual(
-            ctrl.evaluate(now: 80, currentTime: 412.5, status: .buffering, isPaused: true, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(
-            ctrl.evaluate(now: 110, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: true, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-
-        // Fresh seek gets a full 18 s grace window before firing.
-        XCTAssertEqual(
-            ctrl.evaluate(now: 120, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: true, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(
-            ctrl.evaluate(now: 135, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: true, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-
-        // Real no-progress stall (>= 18 s from t=120 -> t=139): Step 1 retries current source first at 412.5 s.
-        XCTAssertEqual(
-            ctrl.evaluate(now: 139, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .retryCurrentSource(resumeAt: 412.5)
-        )
-        XCTAssertTrue(ctrl.isRecovering)
-        // While recovery is in flight, additional ticks are ignored (no loop).
-        XCTAssertEqual(
-            ctrl.evaluate(now: 165, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-
-        // Retry completes, but current source stalls again: Step 2 switches to at most ONE alternative.
-        ctrl.finishRecoveryAttempt(exhausted: false)
-        XCTAssertEqual(
-            ctrl.evaluate(now: 170, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(
-            ctrl.evaluate(now: 189, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .switchToAlternativeSource(resumeAt: 412.5)
-        )
-
-        // After 1 auto-switch completes, a third stall does NOT loop: surfaces manual picker and exhausts.
-        ctrl.finishRecoveryAttempt(exhausted: false)
-        XCTAssertEqual(
-            ctrl.evaluate(now: 200, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(
-            ctrl.evaluate(now: 220, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .surfaceManualSourcePicker
-        )
+        var ctrl = StallRecoveryController()
+        func tick(_ time: TimeInterval, percent: Int = 0, paused: Bool = false, scrubbing: Bool = false,
+                  seeking: Bool = false, pickerOpen: Bool = false) -> StallRecoveryController.Action {
+            ctrl.evaluate(now: time, status: .buffering, isPaused: paused, isScrubbing: scrubbing,
+                          isSeeking: seeking, eofReached: false, bufferingPercent: percent,
+                          supportsSourceSwitching: !pickerOpen)
+        }
+        XCTAssertEqual(tick(0), .none)
+        XCTAssertEqual(tick(17), .none)
+        XCTAssertEqual(tick(18, percent: 10), .none, "A rising buffer resets the clock")
+        XCTAssertEqual(tick(35, percent: 10), .none)
+        XCTAssertEqual(tick(40, paused: true), .none)
+        XCTAssertEqual(tick(60), .none)
+        XCTAssertEqual(tick(80, scrubbing: true), .none)
+        XCTAssertEqual(tick(100), .none)
+        XCTAssertEqual(tick(120, pickerOpen: true), .none)
+        XCTAssertEqual(tick(140), .none)
+        XCTAssertEqual(tick(155, seeking: true), .none)
+        XCTAssertEqual(tick(172, seeking: true), .none)
+        XCTAssertEqual(tick(173), .retryCurrentSource, "Only a new seek gets another 18 seconds")
+        XCTAssertEqual(tick(200), .none, "Retry still in flight")
+        ctrl.finishRecoveryAttempt()
+        XCTAssertEqual(tick(210), .none)
+        XCTAssertEqual(tick(228), .switchToAlternativeSource)
+        ctrl.finishRecoveryAttempt()
+        XCTAssertFalse(ctrl.tryAlternative(), "Failed starts share the same switch limit as stalls")
+        XCTAssertEqual(tick(240), .none)
+        XCTAssertEqual(tick(258), .surfaceManualSourcePicker)
         XCTAssertTrue(ctrl.isExhausted)
-        XCTAssertEqual(
-            ctrl.evaluate(now: 260, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none,
-            "Once exhausted, stall recovery must stay quiet and never loop"
-        )
+        XCTAssertEqual(tick(280), .none)
 
-        // Manual choice: retries manual choice once, then NEVER auto-switches away from it.
         ctrl.recordManualSelection()
-        XCTAssertTrue(ctrl.isManuallySelectedSource)
         XCTAssertFalse(ctrl.isExhausted)
-
-        XCTAssertEqual(
-            ctrl.evaluate(now: 300, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(
-            ctrl.evaluate(now: 320, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .retryCurrentSource(resumeAt: 412.5)
-        )
-        ctrl.finishRecoveryAttempt(exhausted: false)
-        XCTAssertEqual(
-            ctrl.evaluate(now: 330, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .none
-        )
-        XCTAssertEqual(
-            ctrl.evaluate(now: 350, currentTime: 412.5, status: .buffering, isPaused: false, isScrubbing: false, isSeeking: false, eofReached: false, bufferingPercent: 0, hasActiveDownloadSpeed: false, supportsSourceSwitching: true),
-            .surfaceManualSourcePicker,
-            "Manual choice must never be silently overridden by an automatic source switch"
-        )
+        XCTAssertFalse(ctrl.tryAlternative(), "Never override a manual release after a failed start")
+        XCTAssertEqual(tick(300), .none)
+        XCTAssertEqual(tick(318), .retryCurrentSource)
+        ctrl.finishRecoveryAttempt()
+        XCTAssertEqual(tick(330), .none)
+        XCTAssertEqual(tick(348), .surfaceManualSourcePicker)
     }
 
     func testRemoteInputRouterChangeSourcePromptAndBackSafety() {

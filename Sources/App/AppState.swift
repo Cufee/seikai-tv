@@ -584,7 +584,7 @@ public final class AppState {
         recoveryNotice = nil
         playerPresentationError = nil
         streamActivity = .loadingEpisodes
-        sourceRecovery.resetForNewEpisode()
+        sourceRecovery = StallRecoveryController()
         updateCatalogVisibility()
         await closing?.value
         guard generation == playGeneration else { return }
@@ -691,8 +691,7 @@ public final class AppState {
                 availableSources.removeAll { $0.id == source.id }
                 activeSource = nil
             }
-            if let alternative = availableSources.first(where: { !isCurrentSource($0) }),
-               sourceRecovery.failoverAfterFailedStart(resumeAt: position ?? 0) != .none {
+            if let alternative = availableSources.first(where: { !isCurrentSource($0) }), sourceRecovery.tryAlternative() {
                 recoveryNotice = "Trying \(alternative.title)"
                 await open(alternative, position: position)
                 return
@@ -762,7 +761,7 @@ public final class AppState {
         isSourcePickerOpen = false
         isAutoNextHeld = false
         lastAdvanceStartedAt = nil
-        sourceRecovery.resetForNewEpisode()
+        sourceRecovery = StallRecoveryController()
         guard isConnected else { closing = nil; return }
         updateCatalogVisibility()
         historyRefresh = Task { [weak self, client, closing] in
@@ -806,19 +805,19 @@ public final class AppState {
                                               nowWallTime: now, endReason: engine.endReason) {
                     self.savePosition()
                 }
-                let recovery = self.sourceRecovery.evaluate(now: now, currentTime: engine.currentTime,
-                    status: engine.status, isPaused: engine.isPaused, isScrubbing: self.isUserScrubbing,
-                    isSeeking: engine.isSeeking, eofReached: engine.eofReached, bufferingPercent: engine.bufferingPercent,
-                    hasActiveDownloadSpeed: false, supportsSourceSwitching: !self.isSourcePickerOpen)
-                let failed: Bool
-                if case .failed = engine.status { failed = true } else { failed = false }
-                if failed {
+                let action: StallRecoveryController.Action
+                if case .failed = engine.status {
                     self.countdownTask?.cancel()
                     self.autoNext.resetForNewEpisode()
                     if self.isSourcePickerOpen { continue }
+                    action = self.sourceRecovery.tryAlternative() ? .switchToAlternativeSource : .surfaceManualSourcePicker
+                } else {
+                    action = self.sourceRecovery.evaluate(now: now, status: engine.status,
+                        isPaused: engine.isPaused, isScrubbing: self.isUserScrubbing, isSeeking: engine.isSeeking,
+                        eofReached: engine.eofReached, bufferingPercent: engine.bufferingPercent,
+                        supportsSourceSwitching: !self.isSourcePickerOpen)
                 }
-                if failed || recovery != .none {
-                    let action = failed ? self.sourceRecovery.failoverAfterFailedStart(resumeAt: self.sourceRecovery.lastConfirmedPlayhead) : recovery
+                if action != .none {
                     let replacement: Release?
                     switch action {
                     case .retryCurrentSource: replacement = self.activeSource
@@ -834,7 +833,7 @@ public final class AppState {
                         return
                     }
                     self.sourceRecovery.finishRecoveryAttempt(exhausted: true)
-                    if failed { return }
+                    if case .failed = engine.status { return }
                 }
                 let previous = self.autoNext.state
                 self.autoNext.update(currentTime: engine.currentTime, duration: engine.displayDuration,
