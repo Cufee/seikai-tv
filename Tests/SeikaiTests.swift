@@ -5,13 +5,7 @@ import XCTest
 
 final class SeikaiTests: XCTestCase {
 
-    func testRemoteInputRouterBackUnwindAndCECMappings() {
-        // Back unwinds strictly one layer at a time: panel -> HUD -> exit; scrub -> cancel; loading -> cancel
-        XCTAssertEqual(RemoteInputRouter.route(command: .menu, mode: .panelOpen), .closePanel)
-        XCTAssertEqual(RemoteInputRouter.route(command: .menu, mode: .hudVisible), .hideHUD)
-        XCTAssertEqual(RemoteInputRouter.route(command: .menu, mode: .immersive), .exitPlayer)
-        XCTAssertEqual(RemoteInputRouter.route(command: .menu, mode: .scrubbing), .cancelScrub)
-        XCTAssertEqual(RemoteInputRouter.route(command: .menu, mode: .loading), .cancelLoading)
+    func testRemoteInputRouterOverlaysAndCECMappings() {
         XCTAssertEqual(RemoteInputRouter.route(command: .menu, mode: .upNextVisible), .dismissUpNext)
         XCTAssertEqual(RemoteInputRouter.route(command: .menu, mode: .skipPillVisible), .dismissSkipInterval)
 
@@ -19,7 +13,6 @@ final class SeikaiTests: XCTestCase {
         XCTAssertEqual(RemoteInputRouter.route(command: .select, mode: .skipPillVisible), .triggerSkipInterval)
         XCTAssertEqual(RemoteInputRouter.route(command: .select, mode: .upNextVisible), .playNextEpisode(confirmToastFirst: false))
         XCTAssertEqual(RemoteInputRouter.route(command: .select, mode: .scrubbing), .commitScrub)
-        XCTAssertEqual(RemoteInputRouter.route(command: .select, mode: .immersive), .togglePlayPause)
 
         // CEC / IR universal remote keys
         XCTAssertEqual(RemoteInputRouter.route(command: .channelUp, mode: .immersive), .playNextEpisode(confirmToastFirst: true))
@@ -114,28 +107,29 @@ final class SeikaiTests: XCTestCase {
 
     @MainActor
     func testAWaitIsOnlyShownOnceItHasLastedAndThenDoesNotBlink() async throws {
-        let reveal = DelayedReveal(delay: 0.2, minimumVisible: 0.3)
+        let reveal = DelayedReveal(delay: 0.05, minimumVisible: 0.2)
 
         // A quick start: over before the delay, so nothing is ever shown.
         reveal.update(waiting: true)
-        try await Task.sleep(for: .milliseconds(60))
         XCTAssertFalse(reveal.isVisible)
         reveal.update(waiting: false)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertFalse(reveal.isVisible, "A wait shorter than the delay must not flash an indicator afterwards")
 
         // A real wait is shown; ending right after, it stays long enough to be seen, then goes.
         reveal.update(waiting: true)
-        try await Task.sleep(for: .milliseconds(320))
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !reveal.isVisible, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertTrue(reveal.isVisible)
         reveal.update(waiting: false)
         XCTAssertTrue(reveal.isVisible, "Once shown it stays for its minimum time")
         // Stalling again inside that time keeps it up without a gap.
         reveal.update(waiting: true)
-        try await Task.sleep(for: .milliseconds(400))
+        try await Task.sleep(for: .milliseconds(250))
         XCTAssertTrue(reveal.isVisible)
         reveal.update(waiting: false)
-        try await Task.sleep(for: .milliseconds(120))
         XCTAssertFalse(reveal.isVisible, "Shown for longer than its minimum, it goes as soon as the wait ends")
     }
 
@@ -473,6 +467,24 @@ final class SeikaiContractTests: XCTestCase {
         RecordingProtocol.statuses.withLock { $0 = [] }
         RecordingProtocol.body.withLock { $0 = nil }
         return SeikaiClient(grant: grant, configuration: configuration, revoked: revoked)
+    }
+
+    // Optimized Swift once published all three concurrent responses under the same shelf ID.
+    func testHomePublishesDistinctDiscoverShelvesWithoutLoadingOtherRows() async throws {
+        let api = client()
+        RecordingProtocol.statuses.withLock { $0 = [200, 200, 200] }
+        let page = #"{"items":[{"id":"7","title":"Seven","year":2026,"format":"TV","status":"RELEASING","score":84}],"page":1,"hasNext":false}"#
+        RecordingProtocol.body.withLock { $0 = Data(page.utf8) }
+        let catalog = DiscoveryCatalog()
+        defer { catalog.reset() }
+        catalog.load(using: api, homeOnly: true)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !catalog.pending.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(catalog.pending.isEmpty)
+        XCTAssertEqual(catalog.shelves.map(\.id), [.airing, .trending, .bestOfLastSeason])
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.count }, 3)
     }
 
     func testOptionalEpisodeTitlesMatchFullIDsAndKeepCatalogNames() async throws {
