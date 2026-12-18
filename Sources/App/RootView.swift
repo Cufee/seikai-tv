@@ -22,7 +22,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.35), value: appState.isConnected)
         .remoteCover(isPresented: Binding(
             get: { appState.isPlayerPresented },
-            set: { if !$0 { appState.closePlayer() } }
+            set: { if !$0, appState.isPlayerPresented { appState.closePlayer() } }
         )) {
             PlayerView()
                 .environment(appState)

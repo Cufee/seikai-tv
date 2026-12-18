@@ -13,7 +13,7 @@ struct SeikaiApp: App {
                 .task {
                     await appState.handleLaunchArgumentsIfNeeded()
                 }
-                .onChange(of: scenePhase) { _, phase in
+                .onChange(of: scenePhase, initial: true) { _, phase in
                     appState.handleScenePhase(phase)
                 }
         }

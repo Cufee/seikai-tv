@@ -127,6 +127,7 @@ public final class AppState {
     private var closing: Task<Void, Never>?
     private(set) var historyRefresh: Task<Void, Never>?
 
+    private var hasActivated = false
     private var backgrounded = false
     private var detailTabs: Set<AppTab> = []
     public var selectedTab: AppTab = .home {
@@ -288,10 +289,13 @@ public final class AppState {
                 }
             }
         } else if phase == .active {
+            // connect() owns the launch read. Recheck access on every return, even from inactive.
+            let returning = hasActivated || backgrounded
+            hasActivated = true
             backgrounded = false
             engine.setBackgrounded(false)
             NowPlayingCoordinator.shared.setBackgrounded(false)
-            guard isConnected else { return }
+            guard returning, isConnected else { return }
             watchGrant()
             updateCatalogVisibility()
             Task { await refreshAll() }
