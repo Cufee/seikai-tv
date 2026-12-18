@@ -19,6 +19,11 @@ struct PlayerView: View {
                     case .options, .custom:
                         EmptyView()
                     }
+                } overlay: { model in
+                    Color.clear
+                        .allowsHitTesting(false)
+                        .onAppear { session.controls = model }
+                        .onChange(of: session.episodeLabel) { model.syncNowPlaying() }
                 }
                 .environment(\.tvArtwork, artwork)
                 .environment(\.tvAccent, Theme.accent)
@@ -50,6 +55,7 @@ struct PlayerView: View {
 @MainActor
 final class SeikaiPlayerSession: PlayerSession {
     let app: AppState
+    weak var controls: PlayerUIModel?
 
     init(app: AppState) {
         self.app = app
@@ -61,16 +67,17 @@ final class SeikaiPlayerSession: PlayerSession {
     /// The item ID includes the stream URL; a source change is still the same episode.
     var playingEpisodeID: String? { app.activeItem.map { "\($0.mediaId)-\($0.episodeNumber)" } }
 
+    var episodeLabel: String? { app.pendingEpisode.map(app.episodeTitles.label) ?? app.activeItem?.episodeTitle }
+
     var playingTitles: PlayerTitles? {
         guard let item = app.activeItem else { return nil }
-        let episodeLine = app.pendingEpisode.map(app.episodeTitles.label) ?? item.episodeTitle
         let details = [app.activeSource?.originLabel].compactMap { $0 } + app.engine.streamDetails
-        return PlayerTitles(title: item.animeTitle, subtitle: episodeLine,
+        return PlayerTitles(title: item.animeTitle, subtitle: episodeLabel,
                             detail: details.isEmpty ? nil : details.joined(separator: " · "))
     }
 
     var startingTitles: PlayerTitles {
-        PlayerTitles(title: app.activeAnime?.displayTitle, subtitle: app.pendingEpisode.map(app.episodeTitles.label))
+        PlayerTitles(title: app.activeAnime?.displayTitle, subtitle: episodeLabel)
     }
 
     /// "Northern Skies  ·  E5"
@@ -128,7 +135,14 @@ final class SeikaiPlayerSession: PlayerSession {
         return detail
     }
 
-    func retry() { Task { await app.retryLastPlay() } }
+    func retry() {
+        // A confirmed mismatch retired the manual choice. Only the viewer may replace it.
+        if app.sourceRecovery.isManuallySelectedSource, app.activeSource == nil {
+            controls?.requestChangeSource(from: .error)
+            return
+        }
+        Task { await app.retryLastPlay() }
+    }
 
     var canChangeSource: Bool { app.canChangeSource }
     var sourceRecoveryExhausted: Bool { app.sourceRecovery.isExhausted }
@@ -201,10 +215,10 @@ final class SeikaiPlayerSession: PlayerSession {
     func deactivateRemoteCommands() { NowPlayingCoordinator.shared.deactivate() }
 
     func updateNowPlaying(currentTime: Double, duration: Double, isPlaying: Bool) {
-        guard let item = app.activeItem else { return }
+        guard let item = app.activeItem, let episodeLabel else { return }
         NowPlayingCoordinator.shared.updateNowPlaying(
             animeTitle: item.animeTitle,
-            episodeTitle: app.pendingEpisode.map(app.episodeTitles.label) ?? item.episodeTitle,
+            episodeTitle: episodeLabel,
             currentTime: currentTime,
             duration: duration,
             isPlaying: isPlaying,

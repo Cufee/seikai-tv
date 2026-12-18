@@ -758,6 +758,17 @@ final class SeikaiContractTests: XCTestCase {
         XCTAssertEqual(missing.label(for: third), "Episode 3")
     }
 
+    func testRetryAfterRejectedManualChoiceRequiresAnotherSelection() {
+        let app = AppState()
+        app.sourceRecovery.recordManualSelection()
+        let session = SeikaiPlayerSession(app: app)
+        let model = PlayerUIModel(session: session)
+        session.controls = model
+        session.retry()
+        XCTAssertEqual(model.activePanel, .sources)
+        XCTAssertTrue(app.sourceRecovery.isManuallySelectedSource)
+    }
+
     func testStartDistinguishesMismatchedReleaseFromTemporaryFailure() async throws {
         let api = client()
         let source = try JSONDecoder().decode(Release.self, from: Data(#"{"id":"abc","title":"HD"}"#.utf8))

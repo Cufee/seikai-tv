@@ -258,9 +258,7 @@ public final class AppState {
         libraryPhase = .idle
         refreshError = nil
         detailError = nil
-        titleLookup?.task.cancel()
-        titleLookup = nil
-        episodeTitles = EpisodeTitles()
+        clearEpisodeTitles()
         detailTabs = []
         selectedTab = .home
         debugDetailMediaId = nil
@@ -331,6 +329,7 @@ public final class AppState {
             discovery.pause()
             return
         }
+        clearEpisodeTitles()
         if selectedTab == .search { search.resume(using: client) } else { search.pause() }
         switch selectedTab {
         case .home, .search: discovery.load(using: client, homeOnly: true)
@@ -446,11 +445,17 @@ public final class AppState {
         }
     }
 
+    private func clearEpisodeTitles() {
+        guard let titleLookup else { return }
+        titleLookup.task.cancel()
+        self.titleLookup = nil
+        episodeTitles = EpisodeTitles()
+    }
+
     /// Details and the player share one optional lookup without delaying playback.
     func loadEpisodeTitles(for show: Int) {
         guard isConnected, titleLookup?.show != show else { return }
-        titleLookup?.task.cancel()
-        episodeTitles = EpisodeTitles()
+        clearEpisodeTitles()
         titleLookup = (show, Task { [weak self, client] in
             let titles = await client.episodeTitles(show)
             guard !Task.isCancelled, self?.client === client else { return }
