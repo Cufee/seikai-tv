@@ -9,15 +9,15 @@ struct PosterGrid: View {
     /// Search's smaller posters: the results show below the keyboard in about 430 pt, and a card taller
     /// than that is scrolled one way as focus enters it and another on the first move along the row.
     var compact = false
-    var score: (BaseAnime) -> String? = { _ in nil }
     var subtitle: (BaseAnime) -> String? = { _ in nil }
 
     static let columns = 6
+    static let compactColumns = 7
     static let compactSize = CGSize(width: 217, height: 326)
 
     var body: some View {
-        TVFocusGrid(items, columns: compact ? 7 : Self.columns, entersAtFirst: entersAtFirst) { anime in
-            PosterLink(anime: anime, subtitle: subtitle(anime), score: score(anime),
+        TVFocusGrid(items, columns: compact ? Self.compactColumns : Self.columns, entersAtFirst: entersAtFirst) { anime in
+            PosterLink(anime: anime, subtitle: subtitle(anime),
                        size: compact ? Self.compactSize : TVStyle.posterSize)
         }
     }
@@ -39,6 +39,7 @@ struct SearchView: View {
         case genre(String)
         case sort(SearchSort)
         case clear
+        case result(Int)
         case loadMore
         case retry
         case emptyClear
@@ -179,13 +180,17 @@ struct SearchView: View {
     @ViewBuilder
     private var filteredContent: some View {
         if !search.results.isEmpty {
-            PosterGrid(
-                items: search.results,
-                compact: true,
-                score: { Format.score($0.meanScore) },
-                subtitle: { subtitle(for: $0) }
-            )
+            TVFocusGrid(search.results, columns: PosterGrid.compactColumns) { anime in
+                PosterLink(anime: anime, subtitle: subtitle(for: anime), score: Format.score(anime.meanScore),
+                           size: PosterGrid.compactSize)
+                    .tvFocused($focusedControl, equals: .result(anime.id))
+            }
             .opacity(search.isLoading ? 0.5 : 1)
+            .onChange(of: search.results.count) { old, new in
+                // Don't follow the footer past a whole page, or pull a viewer back who moved away.
+                guard focusedControl == .loadMore, search.currentPage > 1, new > old else { return }
+                focusedControl = .result(search.results[old].id)
+            }
 
             paginationFooter
         } else if search.isLoading {
@@ -242,37 +247,24 @@ struct SearchView: View {
 
     @ViewBuilder
     private var paginationFooter: some View {
-        if search.isLoadingMore {
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding(.top, 20)
-        } else if let error = search.loadMoreError {
+        if search.hasNextPage {
+            let error = search.loadMoreError
             HStack(spacing: 24) {
-                Text(error)
-                    .font(.system(size: 25))
-                    .foregroundStyle(TVStyle.textSecondary)
-                Button("Try Again") {
-                    appState.retrySearch()
+                if let error {
+                    Text(error)
+                        .font(.system(size: 25))
+                        .foregroundStyle(TVStyle.textSecondary)
                 }
-                .tvButtonStyle(TVPillButtonStyle())
-                .tvFocused($focusedControl, equals: .retry)
-                .accessibilityIdentifier("search.retryMore")
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, TVStyle.edge)
-            .padding(.top, 16)
-            .tvFocusSection()
-        } else if search.hasNextPage {
-            HStack {
-                Spacer()
-                Button("Load More") {
+                // Keep the button in the focus tree throughout the request, including a retry.
+                Button(search.isLoadingMore ? "Loading…" : error == nil ? "Load More" : "Try Again") {
                     appState.loadMoreSearchResults()
                 }
                 .tvButtonStyle(TVPillButtonStyle())
                 .tvFocused($focusedControl, equals: .loadMore)
-                .accessibilityIdentifier("search.loadMore")
-                Spacer()
+                .accessibilityIdentifier(error == nil ? "search.loadMore" : "search.retryMore")
             }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, TVStyle.edge)
             .padding(.top, 16)
             .tvFocusSection()
         }
