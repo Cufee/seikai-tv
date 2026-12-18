@@ -457,7 +457,8 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         setOption(handle, "cache", "yes")
         setOption(handle, "demuxer-max-bytes", "120MiB")
         setOption(handle, "demuxer-max-back-bytes", "40MiB")
-        setOption(handle, "demuxer-readahead-secs", "30")
+        // With caching enabled, mpv's default cache-secs overrides demuxer-readahead-secs.
+        setOption(handle, "cache-secs", "30")
         setOption(handle, "network-timeout", "60")
         setOption(handle, "user-agent", PlatformScreen.userAgent)
         setOption(handle, "stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_delay_max=10")
