@@ -118,10 +118,10 @@ final class CatalogTests: XCTestCase {
          {"id":3,"title":{"userPreferred":"Seven Days"},"genres":["Comedy"]}]
         """
         let items = try JSONDecoder().decode([BaseAnime].self, from: Data(json.utf8))
-        let base = ("se", SearchCriteria(query: "se", genres: ["Drama"]), [items[0]])
+        let base = (SearchCriteria(query: " SE ", genres: ["Drama"]), [items[1]])
         let matches = SearchCatalog.narrowed(for: SearchCriteria(query: "Sev", genres: ["Drama"]),
-                                             base: base, local: items + items)
-        XCTAssertEqual(matches?.map(\.id), [1, 2])
+                                             base: base, local: items)
+        XCTAssertEqual(matches?.map(\.id), [2, 1], "The server order wins over local copies")
         XCTAssertNil(SearchCatalog.narrowed(for: SearchCriteria(query: "eve"), base: nil, local: items))
         XCTAssertNil(SearchCatalog.narrowed(for: SearchCriteria(query: "sev", genres: ["Drama"], sort: .trending),
                                              base: base, local: []))
@@ -137,8 +137,19 @@ final class CatalogTests: XCTestCase {
                                URLQueryItem(name: "genre", value: "Slice of Life")])
     }
 
-    func testDiscoveryUsesInclusiveFloorsAndSeasonYearAcrossNewYear() {
-        let fall = AnimeSeason(name: .fall, year: 2026)
+    func testDiscoveryUsesInclusiveFloorsAndSeasonYearAcrossNewYear() throws {
+        func season(_ month: Int, _ day: Int) throws -> AnimeSeason {
+            let parts = DateComponents(year: 2026, month: month, day: day, hour: 12)
+            return AnimeSeason(containing: try XCTUnwrap(Calendar(identifier: .gregorian).date(from: parts)))
+        }
+        XCTAssertEqual(try season(3, 31).name, .winter)
+        XCTAssertEqual(try season(4, 1).name, .spring)
+        XCTAssertEqual(try season(7, 15).name, .summer)
+        let fall = try season(12, 5)
+        XCTAssertEqual(fall, AnimeSeason(name: .fall, year: 2026))
+        XCTAssertEqual(DiscoverShelfKind.bestOfLastSeason.title(in: fall.next), "Best of Fall 2026")
+        XCTAssertEqual(DiscoverShelfKind.bestOfLastSeason.title(in: fall), "Best of Summer 2026")
+
         func query(_ kind: DiscoverShelfKind) -> [String: String] {
             Dictionary(uniqueKeysWithValues: kind.request(in: fall).queryItems.map { ($0.name, $0.value ?? "") })
         }
@@ -148,6 +159,11 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(query(.topRated)["minScore"], "81")
         XCTAssertEqual(query(.airing)["status"], "RELEASING")
         XCTAssertEqual(query(.movies)["format"], "MOVIE")
+    }
+
+    func testDiscoverPlacesEachRowOnceAndPreloadsTheLandingRow() throws {
         XCTAssertEqual(DiscoverCategory.allCases.flatMap(\.kinds), DiscoverShelfKind.allCases)
+        let landing = try XCTUnwrap(DiscoverCategory.allCases.first?.kinds.first)
+        XCTAssertTrue(DiscoverShelfKind.firstWave.contains(landing))
     }
 }

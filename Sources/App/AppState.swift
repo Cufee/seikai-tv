@@ -34,29 +34,15 @@ public final class AppState {
     public let search = SearchCatalog()
     public var continueWatchingEpisodes: [AnimeEpisode] { library.continueWatching }
 
-    public var unifiedLibraryLists: [LibraryCollectionList] { library.lists }
-
-    public nonisolated static let statusOrder = ["CURRENT", "PLANNING", "COMPLETED", "DROPPED"]
-
-    public nonisolated static func normalizedStatus(_ raw: String?) -> String {
-        switch (raw ?? "").uppercased() {
-        case "CURRENT", "WATCHING", "REPEATING": return "CURRENT"
-        case "PLANNING": return "PLANNING"
-        case "PAUSED": return "PAUSED"
-        case "COMPLETED": return "COMPLETED"
-        case "DROPPED": return "DROPPED"
-        default: return "CURRENT"
-        }
-    }
+    public nonisolated static let statusOrder = CatalogListStatus.allCases.map(\.viewStatus)
 
     public static func statusTitle(_ status: String?) -> String {
-        switch normalizedStatus(status) {
-        case "CURRENT": return "Watching"
-        case "PLANNING": return "Planning"
-        case "PAUSED": return "Paused"
-        case "COMPLETED": return "Completed"
-        case "DROPPED": return "Dropped"
-        default: return "Library"
+        switch status?.uppercased() {
+        case "PLANNING": "Planning"
+        case "PAUSED": "Paused"
+        case "COMPLETED": "Completed"
+        case "DROPPED": "Dropped"
+        default: "Watching"
         }
     }
 
@@ -167,10 +153,12 @@ public final class AppState {
     /// link can name a show Home doesn't list. Nil until connected or when the server doesn't know it.
     public func showForPendingLink() async -> BaseAnime? {
         guard let id = debugDetailMediaId, isConnected else { return nil }
-        let loaded = continueWatchingEpisodes.compactMap(\.baseAnime) + library.allMedia
-            + discovery.shelves.flatMap(\.items)
-        if let anime = loaded.first(where: { $0.id == id }) { return anime }
+        if let anime = localTitles.first(where: { $0.id == id }) { return anime }
         return await loadAnimeEntry(mediaId: id).0?.media
+    }
+
+    private var localTitles: [BaseAnime] {
+        continueWatchingEpisodes.compactMap(\.baseAnime) + library.allMedia + discovery.shelves.flatMap(\.items)
     }
 
     public enum AppTab: String, Hashable {
@@ -192,11 +180,7 @@ public final class AppState {
         self.engine = engine
         engine.setRate(playbackRate)
         // Titles already on hand, for search while a word is still being typed (AniList needs whole words).
-        search.localTitles = { [weak self] in
-            guard let self else { return [] }
-            return self.continueWatchingEpisodes.compactMap(\.baseAnime) + self.library.allMedia
-                + self.discovery.shelves.flatMap(\.items)
-        }
+        search.localTitles = { [weak self] in self?.localTitles ?? [] }
         engine.onPositionChange = { [weak self] in self?.savePosition() }
         engine.onUnauthorized = { [weak self] in self?.signOut() }
     }

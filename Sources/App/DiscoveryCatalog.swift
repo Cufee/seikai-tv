@@ -188,7 +188,6 @@ public final class DiscoveryCatalog {
 
     private var loaded: [DiscoverShelfKind: DiscoverShelf] = [:]
     private var loadedAt: Date?
-    private var firstWave: Task<Void, Never>?
     private var fullLoad: Task<Void, Never>?
     private var reloads: [DiscoverCategory: Task<Void, Never>] = [:]
     private var retries: Task<Void, Never>?
@@ -199,7 +198,7 @@ public final class DiscoveryCatalog {
     static let maxAge: TimeInterval = 30 * 60
     /// Waits before each automatic retry of the rows that failed. Short at first, for a dropped
     /// request; longer after, for a server that is waiting out AniList's rate limit.
-    nonisolated(unsafe) static var retryDelays: [Duration] = [.seconds(3), .seconds(10), .seconds(30)]
+    private static let retryDelays: [Duration] = [.seconds(3), .seconds(10), .seconds(30)]
 
     public init() {}
 
@@ -237,7 +236,7 @@ public final class DiscoveryCatalog {
         let fresh = !force && !shelves.isEmpty && self.season == season
             && loadedAt.map { now.timeIntervalSince($0) < Self.maxAge } == true
         if fresh && (homeOnly || !self.homeOnly) {
-            retryFailures(using: client, now: now)
+            if retries == nil { scheduleRetries(using: client, immediately: true) }
             return
         }
         cancelShelfLoads()
@@ -249,15 +248,12 @@ public final class DiscoveryCatalog {
         let remaining = DiscoverShelfKind.allCases.filter { !DiscoverShelfKind.firstWave.contains($0) }
         pending = Set(firstKinds + remaining)
 
-        let first = Task { [weak self] in
-            guard let self, !Task.isCancelled else { return }
-            await self.fetch(firstKinds, client: client, refreshedAt: now, stagger: false)
-        }
-        firstWave = first
-
         fullLoad = Task { [weak self] in
-            await first.value
             guard let self, !Task.isCancelled else { return }
+            if !fresh {
+                await self.fetch(firstKinds, client: client, refreshedAt: now, stagger: false)
+                guard !Task.isCancelled else { return }
+            }
             if self.homeOnly {
                 self.pending.subtract(remaining)
             } else {
@@ -268,13 +264,6 @@ public final class DiscoveryCatalog {
             self.settlePhase()
             self.scheduleRetries(using: client)
         }
-    }
-
-    /// Asks again, now, for the rows whose last request failed. Does nothing while an earlier round
-    /// of retries is still running, so repeated calls never pile up requests.
-    public func retryFailures(using client: SeikaiClient, now: Date = Date()) {
-        guard !failures.isEmpty, retries == nil, fullLoad == nil else { return }
-        scheduleRetries(using: client, immediately: true)
     }
 
     /// Asks again, now, for every row of the category that is not on screen or whose last request
@@ -329,11 +318,6 @@ public final class DiscoveryCatalog {
         }
     }
 
-    /// Waits for the rows Home needs (or for their failure).
-    public func waitForFirstShelves() async {
-        await firstWave?.value
-    }
-
     func pause() {
         cancelShelfLoads()
         if !pending.isDisjoint(with: DiscoverShelfKind.firstWave) { loadedAt = nil }
@@ -342,8 +326,6 @@ public final class DiscoveryCatalog {
     }
 
     private func cancelShelfLoads() {
-        firstWave?.cancel()
-        firstWave = nil
         fullLoad?.cancel()
         fullLoad = nil
         for reload in reloads.values { reload.cancel() }

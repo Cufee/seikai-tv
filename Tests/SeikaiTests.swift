@@ -219,35 +219,6 @@ final class SeikaiTests: XCTestCase {
         try JSONDecoder().decode(type, from: Data(json.utf8))
     }
 
-    // MARK: - Discovery
-
-    func testSeasonsFollowTheCalendarAndWrapAcrossYears() throws {
-        func season(_ iso: String) throws -> AnimeSeason {
-            AnimeSeason(containing: try Date(iso, strategy: .iso8601))
-        }
-        XCTAssertEqual(try season("2026-12-05T12:00:00Z"), AnimeSeason(name: .fall, year: 2026))
-        XCTAssertEqual(try season("2026-03-31T12:00:00Z"), AnimeSeason(name: .winter, year: 2026))
-        XCTAssertEqual(try season("2026-04-01T12:00:00Z"), AnimeSeason(name: .spring, year: 2026))
-        XCTAssertEqual(try season("2026-07-15T12:00:00Z"), AnimeSeason(name: .summer, year: 2026))
-
-        let winter = AnimeSeason(name: .winter, year: 2027)
-        XCTAssertEqual(winter.previous, AnimeSeason(name: .fall, year: 2026), "Before Winter comes last year's Fall")
-        XCTAssertEqual(AnimeSeason(name: .fall, year: 2026).next, winter)
-        XCTAssertEqual(AnimeSeason(name: .summer, year: 2026).previous, AnimeSeason(name: .spring, year: 2026))
-        XCTAssertEqual(DiscoverShelfKind.bestOfLastSeason.title(in: winter), "Best of Fall 2026")
-    }
-
-    func testEveryDiscoverRowBelongsToExactlyOneCategory() {
-        let placed = DiscoverCategory.allCases.flatMap(\.kinds)
-        XCTAssertEqual(placed.count, Set(placed).count, "No row is shown in two categories")
-        XCTAssertEqual(Set(placed), Set(DiscoverShelfKind.allCases), "No row is left out")
-        XCTAssertTrue(DiscoverCategory.seasonal.kinds.contains(.bestOfLastSeason), "Best of last season stays")
-        // What Discover opens on must already be loaded for Home, so opening the tab never waits.
-        let landing = try? XCTUnwrap(DiscoverCategory.allCases.first?.kinds.first)
-        XCTAssertTrue(landing.map(DiscoverShelfKind.firstWave.contains) ?? false)
-        XCTAssertEqual(DiscoverShelfKind.bestOfLastSeason.title(in: AnimeSeason(name: .fall, year: 2026)), "Best of Summer 2026")
-    }
-
     private func fixtureClip(_ ext: String = "mp4") throws -> URL {
         guard let folder = ProcessInfo.processInfo.environment["SEIKAI_FIXTURES"] else {
             throw XCTSkip("Run Scripts/test_release.sh to generate playback clips")

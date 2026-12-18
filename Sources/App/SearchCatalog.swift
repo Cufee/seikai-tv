@@ -58,8 +58,6 @@ public struct SearchCriteria: Equatable, Sendable {
 @MainActor
 @Observable
 public final class SearchCatalog {
-    nonisolated(unsafe) static var queryDebounce: Duration = .milliseconds(700)
-
     public private(set) var query = ""
     public private(set) var selectedGenres: [String] = []
     public private(set) var sort: SearchSort = .popular
@@ -76,7 +74,7 @@ public final class SearchCatalog {
 
     /// Library, Continue Watching, and Discover cards the app already has.
     public var localTitles: () -> [BaseAnime] = { [] }
-    private var narrowingBase: (query: String, criteria: SearchCriteria, items: [BaseAnime])?
+    private var narrowingBase: (criteria: SearchCriteria, items: [BaseAnime])?
     private var activeTask: Task<Void, Never>?
 
     public init() {}
@@ -152,10 +150,6 @@ public final class SearchCatalog {
         clearResults()
     }
 
-    public func waitForIdle() async {
-        await activeTask?.value
-    }
-
     func pause() {
         activeTask?.cancel()
         activeTask = nil
@@ -170,15 +164,15 @@ public final class SearchCatalog {
     /// server order first, then add unseen local cards that match every genre.
     nonisolated static func narrowed(
         for criteria: SearchCriteria,
-        base: (query: String, criteria: SearchCriteria, items: [BaseAnime])?,
+        base: (criteria: SearchCriteria, items: [BaseAnime])?,
         local: [BaseAnime]
     ) -> [BaseAnime]? {
         guard criteria.hasQuery else { return nil }
         let typed = criteria.trimmedQuery.lowercased()
         var pool: [BaseAnime] = []
-        if let base, base.criteria.genres == criteria.genres, base.criteria.sort == criteria.sort,
-           typed.hasPrefix(base.query), typed != base.query {
-            pool = base.items
+        if let base, base.criteria.genres == criteria.genres, base.criteria.sort == criteria.sort {
+            let previous = base.criteria.trimmedQuery.lowercased()
+            if typed.hasPrefix(previous), typed != previous { pool = base.items }
         }
         pool += local.filter { anime in
             criteria.genres.allSatisfy { (anime.genres ?? []).contains($0) }
@@ -207,8 +201,7 @@ public final class SearchCatalog {
     }
 
     private func clearResults() {
-        activeTask?.cancel()
-        activeTask = nil
+        pause()
         narrowingBase = nil
         freshness = nil
         isLocalFallback = false
@@ -235,7 +228,7 @@ public final class SearchCatalog {
         loadMoreError = nil
         activeTask = Task { [weak self] in
             do {
-                if debounced { try await Task.sleep(for: Self.queryDebounce) }
+                if debounced { try await Task.sleep(for: .milliseconds(700)) }
                 try Task.checkCancellation()
                 let response = try await client.browse(request)
                 guard !Task.isCancelled, let self else { return }
@@ -255,7 +248,7 @@ public final class SearchCatalog {
                     self.isLocalFallback = false
                     self.freshness = CatalogFreshness.oldest(page == 1 ? nil : self.freshness, response.freshness)
                     if criteria.hasQuery, !items.isEmpty {
-                        self.narrowingBase = (criteria.trimmedQuery.lowercased(), criteria, items)
+                        self.narrowingBase = (criteria, items)
                     }
                 }
                 self.currentPage = response.page
