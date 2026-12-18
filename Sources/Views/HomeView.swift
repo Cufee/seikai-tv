@@ -197,7 +197,8 @@ struct HomeView: View {
     ) -> some View {
         if let shelf = appState.discovery.shelf(kind) {
             PosterShelf(title: shelf.title, items: shelf.items, ranked: ranked, subtitle: subtitle)
-        } else if appState.discovery.pending.contains(kind) || appState.discovery.phase == .idle {
+        } else if appState.discovery.phase == .idle ||
+                    (appState.discovery.pending.contains(kind) && appState.discovery.failures[kind] == nil) {
             TVShelfSkeleton(size: TVStyle.posterSize, count: 7, captionHeight: 124)
         }
     }

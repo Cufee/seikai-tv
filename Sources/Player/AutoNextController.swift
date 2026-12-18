@@ -57,6 +57,13 @@ public struct AutoNextController: Sendable {
         state = .dismissed
     }
 
+    // The engine can report an interrupted end between the final tick and the queued advance.
+    mutating func cancelIfInterrupted(_ reason: PlaybackEndReason) -> Bool {
+        guard reason.blocksCompletion else { return false }
+        if state != .dismissed { state = .idle }
+        return true
+    }
+
     public mutating func update(
         currentTime: Double,
         duration: Double,
@@ -67,11 +74,7 @@ public struct AutoNextController: Sendable {
         endReason: PlaybackEndReason = .none,
         isHeld: Bool = false
     ) {
-        if endReason.blocksCompletion {
-            if case .countdown = state { state = .idle }
-            return
-        }
-        guard autoPlayEnabled, state != .dismissed, state != .advancing else { return }
+        guard !cancelIfInterrupted(endReason), autoPlayEnabled, state != .dismissed, state != .advancing else { return }
         let verifiedEOF = endReason == .verifiedAudioVideoEnd || eofReached
         switch rewind {
         case .awaitingSeek: return

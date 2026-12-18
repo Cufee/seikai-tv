@@ -852,11 +852,12 @@ public final class AppState {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, !Task.isCancelled else { return }
-                guard generation == self.playGeneration, !self.engine.endReason.blocksCompletion else { return }
+                guard generation == self.playGeneration, !self.autoNext.cancelIfInterrupted(self.engine.endReason) else { return }
                 if self.isAutoNextHeld { continue }
                 if self.autoNext.tickCountdownSecond() {
                     Task { @MainActor in
-                        guard generation == self.playGeneration, !self.engine.endReason.blocksCompletion else { return }
+                        guard generation == self.playGeneration, !self.autoNext.cancelIfInterrupted(self.engine.endReason),
+                              self.autoNext.state == .advancing else { return }
                         await self.advanceToNextEpisodeInPlace()
                     }
                     return

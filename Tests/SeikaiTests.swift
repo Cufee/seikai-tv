@@ -52,6 +52,12 @@ final class SeikaiTests: XCTestCase {
         XCTAssertTrue(ctrl.tickCountdownSecond())
         XCTAssertEqual(ctrl.state, .advancing)
         XCTAssertFalse(ctrl.tickCountdownSecond())
+
+        XCTAssertTrue(ctrl.cancelIfInterrupted(.seekedPastEnd))
+        XCTAssertEqual(ctrl.state, .idle)
+        update(75)
+        update(100, paused: true)
+        XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 5), "A fresh EOF can start Up Next after an aborted advance")
     }
 
     func testInflatedSubtitleDurationAutoplayAndEndReasonDiscrimination() {

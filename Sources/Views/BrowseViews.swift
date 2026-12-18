@@ -177,6 +177,11 @@ struct SearchView: View {
         .tvFocusSection()
     }
 
+    private struct Page: Equatable {
+        let number: Int
+        let count: Int
+    }
+
     @ViewBuilder
     private var filteredContent: some View {
         if !search.results.isEmpty {
@@ -186,10 +191,15 @@ struct SearchView: View {
                     .tvFocused($focusedControl, equals: .result(anime.id))
             }
             .opacity(search.isLoading ? 0.5 : 1)
-            .onChange(of: search.results.count) { old, new in
+            .onChange(of: Page(number: search.currentPage, count: search.results.count)) { old, new in
                 // Don't follow the footer past a whole page, or pull a viewer back who moved away.
-                guard focusedControl == .loadMore, search.currentPage > 1, new > old else { return }
-                focusedControl = .result(search.results[old].id)
+                guard focusedControl == .loadMore, new.number > old.number, new.number > 1 else { return }
+                if new.count > old.count {
+                    focusedControl = .result(search.results[old.count].id)
+                } else if !search.hasNextPage, let last = search.results.last {
+                    // A final page of duplicates removes the button without appending a card.
+                    focusedControl = .result(last.id)
+                }
             }
 
             paginationFooter
