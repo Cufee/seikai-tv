@@ -26,8 +26,6 @@ struct AnimeDetailView: View {
         appState.nextUpEpisode(mediaId: anime.id, entry: entry, episodes: episodes, anime: show)
     }
 
-    private var listStatus: String? { appState.listStatus(for: anime.id) }
-
     /// Long shows are split into pages so a row never holds more than `chunk` cards.
     private var ranges: [Range<Int>] {
         let count = episodes.count
@@ -161,7 +159,8 @@ struct AnimeDetailView: View {
 
                 HStack(spacing: 24) {
                     if let target = nextUp { playButton(target) }
-                    listMenu
+                    ListStatusMenu(mediaID: anime.id)
+                        .tvFocused($focus, equals: .list)
                 }
             }
             .padding(.horizontal, TVStyle.edge)
@@ -185,32 +184,6 @@ struct AnimeDetailView: View {
         .tvButtonStyle(TVPillButtonStyle(isPrimary: true))
         .tvFocused($focus, equals: .play)
         .remoteDefaultFocus()
-    }
-
-    private var listActions: [MenuAction] {
-        var actions = AppState.statusOrder.map { status in
-            MenuAction(title: AppState.statusTitle(status), isChecked: listStatus == status) { setStatus(status) }
-        }
-        if listStatus != nil {
-            actions.append(MenuAction(title: "Remove from List", systemImage: "trash", isDestructive: true) { setStatus(nil) })
-        }
-        return actions
-    }
-
-    private var listMenu: some View {
-        ActionMenu(actions: listActions) {
-            if let listStatus {
-                Label(AppState.statusTitle(listStatus), systemImage: "checkmark")
-            } else {
-                Label("Add to List", systemImage: "plus")
-            }
-        }
-        .tvButtonStyle(TVPillButtonStyle())
-        .tvFocused($focus, equals: .list)
-    }
-
-    private func setStatus(_ status: String?) {
-        appState.setListStatus(mediaId: anime.id, status: status)
     }
 
     // MARK: Episodes

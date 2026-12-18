@@ -219,7 +219,7 @@ struct DiscoverView: View {
                 return
             }
             guard next != inspected else { return }
-            try? await Task.sleep(for: .milliseconds(150))
+            try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.25)) { inspected = next }
         }
@@ -342,10 +342,11 @@ struct DiscoverView: View {
     private func inspection(at spot: Spot) -> Inspected? {
         let items = items(inRow: spot.row)
         guard let index = items.firstIndex(where: { $0.id == spot.anime }) else { return nil }
-        // The neighbours' banners are fetched now, so the header is ready when focus moves on.
-        let neighbours = [index - 1, index + 1, index + 2].filter(items.indices.contains).map { items[$0] }
-        let banners = neighbours.compactMap { ($0.bannerImage ?? $0.coverImage?.best).flatMap(URL.init(string:)) }
-        Task { await ImagePipeline.shared.prefetch(urls: banners, maxPixelSize: ArtworkSize.backdrop) }
+        let banners = [index - 1, index + 1].filter(items.indices.contains).compactMap {
+            items[$0].bannerImage.flatMap(URL.init(string:))
+        }
+        let pipeline = ImagePipeline.shared
+        Task { await pipeline.prefetch(urls: banners, maxPixelSize: ArtworkSize.backdrop) }
         return Inspected(anime: items[index], reason: reason(at: spot, index: index))
     }
 
@@ -715,7 +716,11 @@ struct HeroBackdrop: View {
     }
 
     private func load() async {
-        guard let anime, anime.id != layers.last?.animeID else { return }
+        guard let anime else {
+            layers.removeAll()
+            return
+        }
+        guard anime.id != layers.last?.animeID else { return }
         let pipeline = ImagePipeline.shared
         var image: PlatformImage?
         if let url = anime.bannerImage.flatMap(URL.init(string:)) {
@@ -735,6 +740,10 @@ struct HeroBackdrop: View {
 
     private func show(_ layer: Layer) {
         guard layers.last?.animeID != layer.animeID else { return }
+        guard !layers.isEmpty else {
+            layers = [layer]
+            return
+        }
         // Reduce Motion keeps the change a dissolve, as the system does, but a brief one.
         withAnimation(.easeInOut(duration: reduceMotion ? 0.15 : 0.5)) {
             layers.append(layer)

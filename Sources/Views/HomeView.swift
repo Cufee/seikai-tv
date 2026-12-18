@@ -28,12 +28,8 @@ struct HomeView: View {
         let resumable = continueWatching.prefix(8).compactMap { ep in
             ep.baseAnime.map { HeroItem(anime: $0, episode: ep) }
         }
-        if !resumable.isEmpty { return Array(resumable) }
+        if !resumable.isEmpty { return resumable }
         return appState.discovery.trending.prefix(5).map { HeroItem(anime: $0, episode: nil) }
-    }
-
-    private var heroPosition: Int {
-        heroItems.firstIndex { $0.id == heroID } ?? 0
     }
 
     /// How long the spotlight rests on a show before moving to the next one.
@@ -47,9 +43,9 @@ struct HomeView: View {
         var isIdle: Bool
     }
 
-    private var heroClock: HeroClock {
+    private func heroClock(for items: [HeroItem]) -> HeroClock {
         HeroClock(
-            shows: heroItems.map(\.id),
+            shows: items.map(\.id),
             current: heroID,
             isIdle: appState.libraryPhase == .loaded && appState.selectedTab == .home
                 && !heroHasFocus && focusedContinueID == nil && !isScrolledDown
@@ -118,14 +114,17 @@ struct HomeView: View {
     // MARK: Content
 
     private var content: some View {
-        ScrollView(.vertical) {
+        let items = heroItems
+        let position = items.firstIndex { $0.id == heroID } ?? 0
+        let clock = heroClock(for: items)
+        return ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: TVStyle.shelfGap) {
-                if !heroItems.isEmpty {
-                    let item = heroItems[heroPosition]
+                if !items.isEmpty {
+                    let item = items[position]
                     HeroView(
                         item: item,
-                        pageCount: heroItems.count,
-                        pageIndex: heroPosition,
+                        pageCount: items.count,
+                        pageIndex: position,
                         hasFocus: $heroHasFocus,
                         claimsFocus: $heroShouldClaimFocus,
                         onDetails: { openShow(item.anime) }
@@ -143,8 +142,6 @@ struct HomeView: View {
                             if let id = episode.baseAnime?.id {
                                 ContinueWatchingCard(episode: episode)
                                     .tvFocused($focusedContinueID, equals: id)
-                            } else {
-                                ContinueWatchingCard(episode: episode)
                             }
                         }
                     }
@@ -169,19 +166,19 @@ struct HomeView: View {
         // The spotlight describes whichever Continue Watching card has focus.
         .onChange(of: focusedContinueID) { _, id in
             RemoteFocusTrace.note("home.continue focus=\(id.map(String.init) ?? "nil")")
-            guard let id, heroItems.contains(where: { $0.id == id }), id != heroItems[heroPosition].id else { return }
+            guard let id, clock.shows.contains(id), id != clock.shows[position] else { return }
             withAnimation(.easeInOut(duration: 0.45)) { heroID = id }
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 120 } action: { _, scrolled in
             isScrolledDown = scrolled
         }
         // Lives with the page: opening a show or another tab stops the clock, coming back restarts it.
-        .task(id: heroClock) {
-            guard heroClock.isIdle, heroItems.count > 1 else { return }
+        .task(id: clock) {
+            guard clock.isIdle, clock.shows.count > 1 else { return }
             try? await Task.sleep(for: Self.heroDwell)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, clock == heroClock(for: heroItems) else { return }
             withAnimation(.easeInOut(duration: 0.8)) {
-                heroID = heroItems[(heroPosition + 1) % heroItems.count].id
+                heroID = clock.shows[(position + 1) % clock.shows.count]
             }
         }
     }
@@ -198,7 +195,7 @@ struct HomeView: View {
     ) -> some View {
         if let shelf = appState.discovery.shelf(kind) {
             PosterShelf(title: shelf.title, items: shelf.items, ranked: ranked, subtitle: subtitle)
-        } else if appState.discovery.phase == .loading || appState.discovery.phase == .idle {
+        } else if appState.discovery.pending.contains(kind) || appState.discovery.phase == .idle {
             TVShelfSkeleton(size: TVStyle.posterSize, count: 7, captionHeight: 124)
         }
     }
@@ -295,7 +292,8 @@ struct HeroView: View {
     /// Set when Episodes opens the show's page: Back from it returns to Episodes.
     @State private var returnsToDetails = false
 
-    static let height: CGFloat = 740
+    // Leave room for both the title and remaining time under the first row of thumbnails.
+    static let height: CGFloat = 640
 
     private var anime: BaseAnime { item.anime }
     private var canPlay: Bool { item.episode != nil || anime.status == "FINISHED" || anime.status == "RELEASING" }

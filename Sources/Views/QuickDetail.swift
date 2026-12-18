@@ -86,8 +86,6 @@ struct QuickDetailCard: View {
 
     private enum Target: Hashable { case play, list, details }
 
-    private var listStatus: String? { appState.listStatus(for: anime.id) }
-
     private var isReleased: Bool {
         if let queue { return !queue.isEmpty }
         return anime.status == "FINISHED" || anime.status == "RELEASING"
@@ -158,7 +156,8 @@ struct QuickDetailCard: View {
                             .tvFocused($focus, equals: .play)
                         }
 
-                        listMenu
+                        ListStatusMenu(mediaID: anime.id)
+                            .tvFocused($focus, equals: .list)
 
                         Button {
                             perform(.details(detail ?? anime))
@@ -201,19 +200,25 @@ struct QuickDetailCard: View {
         }
         .accessibilityIdentifier("quickDetail")
     }
+}
 
-    private var listActions: [MenuAction] {
+struct ListStatusMenu: View {
+    @Environment(AppState.self) private var appState
+    let mediaID: Int
+
+    private func actions(current: String?) -> [MenuAction] {
         var actions = AppState.statusOrder.map { status in
-            MenuAction(title: AppState.statusTitle(status), isChecked: listStatus == status) { setStatus(status) }
+            MenuAction(title: AppState.statusTitle(status), isChecked: current == status) { setStatus(status) }
         }
-        if listStatus != nil {
+        if current != nil {
             actions.append(MenuAction(title: "Remove from List", systemImage: "trash", isDestructive: true) { setStatus(nil) })
         }
         return actions
     }
 
-    private var listMenu: some View {
-        ActionMenu(actions: listActions) {
+    var body: some View {
+        let listStatus = appState.listStatus(for: mediaID)
+        ActionMenu(actions: actions(current: listStatus)) {
             if let listStatus {
                 Label(AppState.statusTitle(listStatus), systemImage: "checkmark")
             } else {
@@ -221,10 +226,9 @@ struct QuickDetailCard: View {
             }
         }
         .tvButtonStyle(TVPillButtonStyle())
-        .tvFocused($focus, equals: .list)
     }
 
     private func setStatus(_ status: String?) {
-        appState.setListStatus(mediaId: anime.id, status: status)
+        appState.setListStatus(mediaId: mediaID, status: status)
     }
 }
