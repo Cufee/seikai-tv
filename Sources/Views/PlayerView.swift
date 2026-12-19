@@ -4,6 +4,7 @@ import SwiftUI
 /// Seikai's own Episodes and Change Source panels.
 struct PlayerView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.displayScale) private var displayScale
     @State private var session: SeikaiPlayerSession?
 
     var body: some View {
@@ -42,9 +43,11 @@ struct PlayerView: View {
         let anime = appState.activeAnime
         let current = appState.pendingEpisode
         let next = appState.nextEpisodeInQueue
+        let thumbnail = ArtworkSize.thumbnail(scale: displayScale)
         return TVArtworkProvider(id: "seikai-\(anime?.id ?? 0)") { request in
             let episode = request.artwork.url == next?.thumbnailURL ? next : current
-            return AnyView(Artwork(url: request.artwork.url, maxPixelSize: request.maxPixelSize,
+            let pixels = request.artwork.isStill ? max(thumbnail, request.maxPixelSize) : request.maxPixelSize
+            return AnyView(Artwork(url: request.artwork.url, maxPixelSize: pixels,
                                    tintHex: request.artwork.tintHex, placeholderSymbol: request.placeholderSymbol,
                                    episodeNumber: request.artwork.isStill ? episode?.episodeNumber : nil))
         }

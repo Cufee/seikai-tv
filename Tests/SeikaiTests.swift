@@ -471,6 +471,7 @@ final class SeikaiContractTests: XCTestCase {
         configuration.protocolClasses = [RecordingProtocol.self]
         RecordingProtocol.requests.withLock { $0 = [] }
         RecordingProtocol.statuses.withLock { $0 = [] }
+        RecordingProtocol.headers.withLock { $0 = [:] }
         RecordingProtocol.body.withLock { $0 = nil }
         return SeikaiClient(grant: grant, configuration: configuration, revoked: revoked)
     }
@@ -538,6 +539,92 @@ final class SeikaiContractTests: XCTestCase {
                 XCTAssertTrue(message.contains(expected == 422 ? "another source" : "Try again"))
             }
         }
+    }
+
+    private func playerWithReleases() throws -> AppState {
+        let app = AppState(client: client())
+        let show = try JSONDecoder().decode(BaseAnime.self, from: Data(#"{"id":7}"#.utf8))
+        app.activeAnime = show
+        app.pendingEpisode = AnimeEpisode(media: show, number: 3, title: "Episode 3")
+        app.availableSources = try (1...5).map { id in
+            try JSONDecoder().decode(Release.self, from: Data(
+                #"{"id":"\#(id)","title":"Release \#(id)","kind":"torrent","provider":"Nyaa"}"#.utf8))
+        }
+        return app
+    }
+
+    func testAutomaticOpensAreDistinctAndRetryAdvancesPastFailures() async throws {
+        let app = try playerWithReleases()
+        let first = app.availableSources[0]
+        app.availableSources.insert(first, at: 1)
+        RecordingProtocol.statuses.withLock { $0 = [503, 422, 503, 503, 503] }
+        RecordingProtocol.headers.withLock { $0 = ["X-Seikai-Error": "metadata"] }
+        await app.switchToSource(first, manual: false)
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.count }, 3)
+        XCTAssertTrue(app.playerPresentationError?.contains("reach this release") == true)
+        XCTAssertFalse(app.availableSources.contains { $0.id == "2" })
+        await app.retryLastPlay()
+        let requests = RecordingProtocol.requests.withLock { $0 }
+        let ids = try requests.map { request in
+            let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
+            XCTAssertEqual(body["episodeId"], "7:3")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture")
+            XCTAssertNil(request.value(forHTTPHeaderField: "X-Seikai-Startup"))
+            return try XCTUnwrap(body["sourceId"])
+        }
+        XCTAssertEqual(ids, ["1", "2", "3", "4", "5"])
+        XCTAssertEqual(requests.map { $0.value(forHTTPHeaderField: "X-Seikai-Selection") },
+                       ["automatic", "retry", nil, "retry", nil])
+        XCTAssertEqual(requests.map { $0.value(forHTTPHeaderField: "X-Seikai-Alternate") },
+                       ["1", "1", nil, "1", nil])
+    }
+
+    func testManualAndBusyOpensNeverSpendAnotherRelease() async throws {
+        let app = try playerWithReleases()
+        RecordingProtocol.statuses.withLock { $0 = [503, 503] }
+        await app.switchToSource(app.availableSources[1], manual: true)
+        XCTAssertFalse(app.playerPresentationError?.contains("reach this release") == true)
+        XCTAssertFalse(app.playerPresentationError?.contains("15 seconds") == true)
+        await app.retryLastPlay()
+        let requests = RecordingProtocol.requests.withLock { $0 }
+        XCTAssertEqual(requests.count, 2)
+        for request in requests {
+            XCTAssertNil(request.value(forHTTPHeaderField: "X-Seikai-Alternate"))
+            XCTAssertNil(request.value(forHTTPHeaderField: "X-Seikai-Selection"))
+            let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
+            XCTAssertEqual(body["sourceId"], "2")
+        }
+        let busy = try playerWithReleases()
+        RecordingProtocol.statuses.withLock { $0 = [503] }
+        RecordingProtocol.headers.withLock { $0 = ["Retry-After": "3"] }
+        await busy.switchToSource(busy.availableSources[0], manual: false)
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.count }, 1)
+        XCTAssertTrue(busy.playerPresentationError?.contains("3 seconds") == true)
+    }
+
+    func testExhaustedRetryPrefersNewResultsAndKeepsTheLastChoiceUnmarked() async throws {
+        let app = try playerWithReleases()
+        app.availableSources = [app.availableSources[0]]
+        RecordingProtocol.statuses.withLock { $0 = [503, 200, 503] }
+        RecordingProtocol.body.withLock {
+            $0 = Data(#"{"items":[{"id":"1","title":"A"},{"id":"2","title":"B","kind":"torrent","provider":"Nyaa"}]}"#.utf8)
+        }
+        await app.switchToSource(app.availableSources[0], manual: false)
+        await app.retryLastPlay()
+        let requests = RecordingProtocol.requests.withLock { $0 }
+        XCTAssertEqual(requests.map(\.httpMethod), ["POST", "GET", "POST"])
+        XCTAssertEqual(app.activeSource?.id, "2")
+        XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "X-Seikai-Alternate") == nil })
+    }
+
+    func testSourceReadRetriesOneShortServerHintAndStopsOnEmpty() async throws {
+        let api = client()
+        RecordingProtocol.statuses.withLock { $0 = [503, 200] }
+        RecordingProtocol.headers.withLock { $0 = ["Retry-After": "1"] }
+        RecordingProtocol.body.withLock { $0 = Data(#"{"items":[]}"#.utf8) }
+        let sources = try await api.releases("7:3")
+        XCTAssertTrue(sources.isEmpty)
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.map(\.httpMethod) }, ["GET", "GET"])
     }
 
     func testSkipModeHonorsExplicitChoiceBeforeLegacySwitch() throws {
@@ -687,6 +774,7 @@ final class SeikaiContractTests: XCTestCase {
 private final class RecordingProtocol: URLProtocol, @unchecked Sendable {
     static let requests = Mutex<[URLRequest]>([])
     static let statuses = Mutex<[Int]>([])
+    static let headers = Mutex<[String: String]>([:])
     static let body = Mutex<Data?>(nil)
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -707,7 +795,8 @@ private final class RecordingProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
             return
         }
-        let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+        let fields = Self.headers.withLock { $0 }
+        let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: fields)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if let body = Self.body.withLock({ $0 }) { client?.urlProtocol(self, didLoad: body) }
         client?.urlProtocolDidFinishLoading(self)

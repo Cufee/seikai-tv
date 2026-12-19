@@ -79,7 +79,6 @@ struct QuickDetailCard: View {
     let perform: (Action) -> Void
 
     @State private var detail: BaseAnime?
-    @State private var freshness: CatalogFreshness?
     @State private var queue: [AnimeEpisode]?
     @State private var isShown = false
     @FocusState private var focus: Target?
@@ -123,9 +122,6 @@ struct QuickDetailCard: View {
                         .minimumScaleFactor(0.8)
                         .padding(.bottom, 10)
 
-                    if let freshness, freshness.stale {
-                        Text(freshness.catalogNote).font(.caption).foregroundStyle(TVStyle.textSecondary)
-                    }
                     MetadataLine(parts: Format.metadata(for: detail ?? anime), font: .system(size: 25, weight: .medium))
                         .padding(.bottom, 6)
 
@@ -191,7 +187,6 @@ struct QuickDetailCard: View {
             let (entry, episodes) = await appState.loadAnimeEntry(mediaId: anime.id)
             guard !Task.isCancelled, let entry else { return }
             detail = entry.media
-            freshness = entry.freshness
             if episodes.isEmpty, focus == .play { focus = .list }
             queue = episodes
         }

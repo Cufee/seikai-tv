@@ -20,7 +20,8 @@ enum Theme {
 /// Decode sizes in pixels. Apple TV 4K renders the UI at 2×, and focus scales cards up ~10%.
 enum ArtworkSize {
     static let poster: CGFloat = 600
-    static let thumbnail: CGFloat = 900
+    // Include the focused card's lift. The player panel can reuse the same decode.
+    static func thumbnail(scale: CGFloat) -> CGFloat { max(900, TVStyle.thumbSize.width * scale * 1.1) }
     static let backdrop: CGFloat = 1920
 }
 
@@ -233,6 +234,7 @@ struct RankNumeral: Shape {
 
 /// 16:9 episode thumbnail with optional progress, a watched mark, and two text lines.
 struct EpisodeCardLabel: View {
+    @Environment(\.displayScale) private var displayScale
     let episode: AnimeEpisode
     var tintHex: String? = nil
     let title: String
@@ -247,7 +249,7 @@ struct EpisodeCardLabel: View {
         TVCardLabel(size: size, cornerRadius: TVStyle.cardRadius) {
             Artwork(
                 url: episode.thumbnailURL,
-                maxPixelSize: ArtworkSize.thumbnail,
+                maxPixelSize: ArtworkSize.thumbnail(scale: displayScale),
                 tintHex: tintHex,
                 episodeNumber: episode.episodeNumber
             )

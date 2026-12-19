@@ -222,7 +222,7 @@ struct HomeView: View {
 
     private var notice: (symbol: String, text: String)? {
         if let error = appState.refreshError {
-            return ("wifi.exclamationmark", "Showing saved data. \(error)")
+            return ("wifi.exclamationmark", error)
         }
         if appState.buildProfile.isExpiringSoon, let hours = appState.buildProfile.hoursRemaining {
             let when = hours <= 24 ? "in \(hours) hours" : "in \(appState.buildProfile.daysRemaining ?? 2) days"
@@ -231,10 +231,6 @@ struct HomeView: View {
         if linkNotFound {
             return ("exclamationmark.circle", "Couldn't open that show.")
         }
-        let freshness = DiscoverShelfKind.firstWave.reduce(nil as CatalogFreshness?) {
-            CatalogFreshness.oldest($0, appState.discovery.shelf($1)?.freshness)
-        }
-        if let freshness, freshness.stale { return ("clock", freshness.catalogNote) }
         return nil
     }
 
@@ -255,7 +251,7 @@ struct HomeView: View {
     }
 }
 
-/// One quiet line for non-blocking problems (stale data, expiring build).
+/// One quiet line for non-blocking problems.
 struct NoticeRow: View {
     let symbol: String
     let text: String

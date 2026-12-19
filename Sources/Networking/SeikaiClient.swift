@@ -4,6 +4,13 @@ enum SeikaiClientError: LocalizedError {
     case httpError(Int, String)
     case unavailable(String)
 
+    var canTryAnotherRelease: Bool {
+        switch self {
+        case .httpError(404, _), .httpError(422, _), .httpError(503, _): true
+        default: false
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case .httpError(_, let message), .unavailable(let message): message
@@ -38,6 +45,8 @@ public struct Release: Decodable, Sendable, Identifiable, Equatable {
     public let id, title: String
     private let kind, provider: String?
 
+    var isProviderTorrent: Bool { kind == "torrent" && provider?.isEmpty == false }
+
     var originLabel: String? {
         switch kind {
         case "local": return "Local"
@@ -47,6 +56,10 @@ public struct Release: Decodable, Sendable, Identifiable, Equatable {
         default: return nil
         }
     }
+}
+
+enum PlaybackSelection: String, Sendable {
+    case automatic, retry
 }
 
 struct Playback: Decodable, Sendable {
@@ -130,8 +143,34 @@ public final class SeikaiClient: Sendable {
         return try? Self.resolve(path)
     }
 
+    struct ImageRetry: Error {
+        let seconds: Int
+        let busy: Bool
+    }
+
     func image(_ url: URL) async throws -> Data {
-        try await request(Self.resolve(url.absoluteString)).0
+        var imageURL = try Self.resolve(url.absoluteString)
+        // Keep the history-only route intact. Only Seikai episode stills support this size.
+        if imageURL.path.range(of: "^/v1/thumbnails/[0-9]+:[0-9]+(/saved)?$", options: .regularExpression) != nil,
+           var parts = URLComponents(url: imageURL, resolvingAgainstBaseURL: false) {
+            let items = (parts.queryItems ?? []).filter { $0.name != "quality" }
+            parts.queryItems = items + [URLQueryItem(name: "quality", value: "large")]
+            guard let large = parts.url else { throw URLError(.badURL) }
+            imageURL = large
+        }
+        var request = URLRequest(url: imageURL, timeoutInterval: 8)
+        request.allHTTPHeaderFields = headers
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        let code = http.statusCode
+        if code == 401, let grant { await revoked(grant.deviceId) }
+        if code == 408 || code == 429 || (500...599).contains(code) ||
+            (code == 404 && !imageURL.path.hasSuffix("/saved") && http.value(forHTTPHeaderField: "Retry-After") != nil) {
+            throw ImageRetry(seconds: Self.retryDelay(http, fallback: 1),
+                             busy: http.value(forHTTPHeaderField: "X-Artwork-Busy") == "1")
+        }
+        guard code == 200 else { throw SeikaiClientError.httpError(code, "Artwork unavailable.") }
+        return data
     }
 
     func pair() async throws -> Pairing {
@@ -162,8 +201,11 @@ public final class SeikaiClient: Sendable {
         return sources.items
     }
 
-    func start(_ episode: String, source: Release) async throws -> Playback {
-        try await post("/v1/playbacks", ["episodeId": episode, "sourceId": source.id])
+    func start(_ episode: String, source: Release, alternate: PlaybackSelection? = nil) async throws -> Playback {
+        let body = try JSONEncoder().encode(["episodeId": episode, "sourceId": source.id])
+        let (data, _) = try await request(Self.resolve("/v1/playbacks"), method: "POST", body: body,
+                                          alternate: source.isProviderTorrent ? alternate : nil)
+        return try JSONDecoder().decode(Playback.self, from: data)
     }
 
     func save(_ update: ProgressUpdate, episode: String) async throws {
@@ -216,7 +258,8 @@ public final class SeikaiClient: Sendable {
         max(1, Int(response.value(forHTTPHeaderField: "Retry-After") ?? "") ?? fallback)
     }
 
-    private func request(_ url: URL, method: String = "GET", body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
+    private func request(_ url: URL, method: String = "GET", body: Data? = nil,
+                         alternate: PlaybackSelection? = nil, retrySourceLookup: Bool = true) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url)
         if method == "POST", url.path == "/v1/playbacks" { request.timeoutInterval = 45 }
         if url.path == "/v1/home" || url.path.hasPrefix("/v1/progress/") || method == "DELETE" {
@@ -224,6 +267,11 @@ public final class SeikaiClient: Sendable {
         }
         request.httpMethod = method
         request.allHTTPHeaderFields = headers
+        if let alternate {
+            // Bound metadata discovery only. Native playback and resume keep their normal range behavior.
+            request.setValue("1", forHTTPHeaderField: "X-Seikai-Alternate")
+            request.setValue(alternate.rawValue, forHTTPHeaderField: "X-Seikai-Selection")
+        }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body
@@ -232,8 +280,28 @@ public final class SeikaiClient: Sendable {
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         let code = http.statusCode
         if code == 401, let grant { await revoked(grant.deviceId) }
+        // A guide or another lookup can be about to populate the shared cache.
+        // Only repeat a read with an explicit short wait, never a playback POST.
+        if code == 503, retrySourceLookup, method == "GET", url.path.hasPrefix("/v1/episodes/"),
+           url.path.hasSuffix("/sources"), let value = http.value(forHTTPHeaderField: "Retry-After"),
+           let delay = Int(value), (1...5).contains(delay) {
+            try await Task.sleep(for: .seconds(delay))
+            return try await self.request(url, retrySourceLookup: false)
+        }
         if code == 422, url.path == "/v1/playbacks" {
             throw SeikaiClientError.httpError(code, "This release doesn’t match the episode. Choose another source.")
+        }
+        if code == 503, url.path == "/v1/playbacks" {
+            if let value = http.value(forHTTPHeaderField: "Retry-After"), let delay = Int(value), delay > 0 {
+                throw SeikaiClientError.unavailable("Seikai is busy. Try again in \(delay) seconds.")
+            }
+            struct Failure: Decodable { let error: String }
+            let detail = try? JSONDecoder().decode(Failure.self, from: data)
+            if http.value(forHTTPHeaderField: "X-Seikai-Error") == "metadata" ||
+                detail?.error == "Couldn’t reach this release. Try another source." {
+                throw SeikaiClientError.httpError(code, "Couldn’t reach this release. Try again or choose another source.")
+            }
+            throw SeikaiClientError.httpError(code, "Seikai couldn’t start playback. Try again or choose another source.")
         }
         if code == 429 || code == 503 {
             let delay = Self.retryDelay(http, fallback: 15)

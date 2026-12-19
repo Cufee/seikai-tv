@@ -1,3 +1,4 @@
+import Synchronization
 import Foundation
 import XCTest
 @testable import Seikai
@@ -165,5 +166,91 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(DiscoverCategory.allCases.flatMap(\.kinds), DiscoverShelfKind.allCases)
         let landing = try XCTUnwrap(DiscoverCategory.allCases.first?.kinds.first)
         XCTAssertTrue(DiscoverShelfKind.firstWave.contains(landing))
+    }
+}
+
+final class ArtworkTests: XCTestCase {
+    @MainActor
+    func testEpisodeGridRecoversBusyImagesAndKeepsSavedReadsPrivate() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ArtworkProtocol.self]
+        let grant = DeviceGrant(deviceId: "fixture", token: "artwork", expiresAt: .distantFuture)
+        let client = SeikaiClient(grant: grant, configuration: config)
+        let pipeline = ImagePipeline(client: client)
+        ArtworkProtocol.log.withLock { $0 = .init() }
+        let urls = try (1...25).map { try XCTUnwrap(client.artwork("/v1/thumbnails/7:\($0)?v=2")) }
+        let started = Date()
+        let loaded = await withTaskGroup(of: Bool.self) { group in
+            for url in urls + [urls[0], urls[0]] {
+                group.addTask { await pipeline.image(for: url, maxPixelSize: 900) != nil }
+            }
+            var count = 0
+            for await success in group where success { count += 1 }
+            return count
+        }
+        XCTAssertEqual(loaded, 27)
+        XCTAssertTrue(urls.allSatisfy { pipeline.cachedImage(for: $0, maxPixelSize: 900) != nil })
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 0.95)
+        let saved = try XCTUnwrap(client.artwork("/v1/thumbnails/8:1/saved"))
+        let missing = await pipeline.image(for: saved, maxPixelSize: 900)
+        XCTAssertNil(missing)
+        // A new size must also observe a long server cooldown, even after a remount.
+        let cover = try XCTUnwrap(client.artwork("/v1/covers/8"))
+        for size in [600, 900] {
+            let unavailable = await pipeline.image(for: cover, maxPixelSize: CGFloat(size))
+            XCTAssertNil(unavailable)
+        }
+        let log = ArtworkProtocol.log.withLock { $0 }
+        XCTAssertLessThanOrEqual(log.peak, 3)
+        XCTAssertEqual(log.counts[urls[0].path], 2)
+        XCTAssertEqual(log.counts[saved.path], 1)
+        XCTAssertNil(log.counts["/v1/thumbnails/8:1"])
+        XCTAssertEqual(log.counts[cover.path], 1)
+        XCTAssertEqual(log.counts.values.reduce(0, +), 28)
+    }
+}
+
+private final class ArtworkProtocol: URLProtocol, @unchecked Sendable {
+    struct Log: Sendable {
+        var counts = [String: Int]()
+        var active = 0, peak = 0
+    }
+    static let log = Mutex(Log())
+    // Four transparent pixels across, two down.
+    static let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAAXNSR0IArs4c6QAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAABKADAAQAAAABAAAAAgAAAABp5CmYAAAAC0lEQVQIHWNgIAQAACIAAaldERcAAAAASUVORK5CYII=")!
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let url = request.url!
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer artwork")
+        let attempt = Self.log.withLock { log in
+            log.counts[url.path, default: 0] += 1
+            log.active += 1
+            log.peak = max(log.peak, log.active)
+            return log.counts[url.path]!
+        }
+        let status: Int
+        switch url.path {
+        case "/v1/thumbnails/8:1/saved":
+            XCTAssertEqual(url.query, "quality=large")
+            status = 404
+        case "/v1/covers/8":
+            XCTAssertNil(url.query)
+            status = 429
+        default:
+            XCTAssertEqual(url.query, "v=2&quality=large")
+            status = url.path == "/v1/thumbnails/7:1" && attempt == 1 ? 503 : 200
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(12)) { [self] in
+            Self.log.withLock { $0.active -= 1 }
+            let fields = status == 503 ? ["X-Artwork-Busy": "1", "Retry-After": "1"]
+                : status == 429 ? ["Retry-After": "60"] : [:]
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: fields)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if status == 200 { client?.urlProtocol(self, didLoad: Self.png) }
+            client?.urlProtocolDidFinishLoading(self)
+        }
     }
 }

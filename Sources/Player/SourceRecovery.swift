@@ -1,5 +1,33 @@
 import Foundation
 
+/// Remember failed opens for one episode, even across a user-initiated Retry.
+/// Manual picks can still open any listed release.
+struct ReleaseAttempts {
+    private(set) var failed: Set<String> = []
+
+    func untried(in sources: [Release], excluding current: Release? = nil) -> Release? {
+        sources.first { $0.id != current?.id && !failed.contains($0.id) }
+    }
+
+    /// After exhausting the list, try newly returned releases before repeating any.
+    mutating func firstAfterLookup(in sources: [Release]) -> Release? {
+        if let next = untried(in: sources) { return next }
+        guard let first = sources.first else { return nil }
+        failed.removeAll()
+        return first
+    }
+
+    mutating func recordFailure(_ source: Release) {
+        failed.insert(source.id)
+    }
+
+    /// At most three distinct opens per Play or Retry. The final one keeps its full timeout.
+    func alternative(to source: Release, in sources: [Release], attempt: Int) -> Release? {
+        guard attempt < 3 else { return nil }
+        return untried(in: sources, excluding: source)
+    }
+}
+
 /// Retry a stalled release once. Only an automatic choice can switch to another release.
 /// AppState takes the resume position from the engine's confirmed time when switching.
 public struct StallRecoveryController: Sendable {
@@ -31,9 +59,11 @@ public struct StallRecoveryController: Sendable {
         if exhausted { isExhausted = true }
     }
 
-    /// Failed starts and persistent stalls share one automatic switch per episode.
+    var canTryAlternative: Bool { !isManuallySelectedSource && !switched }
+
+    /// A bounded run of failed opens and a persistent stall share one recovery.
     public mutating func tryAlternative() -> Bool {
-        guard !isManuallySelectedSource, !switched else { return false }
+        guard canTryAlternative else { return false }
         switched = true
         isRecovering = true
         return true

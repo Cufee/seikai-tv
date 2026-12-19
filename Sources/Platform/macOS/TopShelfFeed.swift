@@ -50,7 +50,7 @@ enum TopShelfFeed {
             let file = art.appendingPathComponent(artName(anime.id, episode.episodeNumber))
             if FileManager.default.fileExists(atPath: file.path) { continue }
             if let url = episode.thumbnailURL.flatMap(URL.init(string:)),
-               let picture = await pipeline.image(for: url, maxPixelSize: ArtworkSize.thumbnail),
+               let picture = await pipeline.image(for: url, maxPixelSize: ArtworkSize.thumbnail(scale: 1)),
                let jpeg = jpegData(picture) {
                 guard !Task.isCancelled, account == Self.account else { return }
                 try? jpeg.write(to: file, options: .atomic)

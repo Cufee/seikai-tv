@@ -137,9 +137,6 @@ struct AnimeDetailView: View {
                     .padding(.bottom, 12)
                     .accessibilityIdentifier("show.title")
 
-                if let freshness = entry?.freshness, freshness.stale {
-                    Text(freshness.catalogNote).font(.caption).foregroundStyle(TVStyle.textSecondary)
-                }
                 MetadataLine(parts: Format.metadata(for: show) + [show.genres?.prefix(3).joined(separator: ", ") ?? ""])
                     .padding(.bottom, 16)
 

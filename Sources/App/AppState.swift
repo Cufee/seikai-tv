@@ -110,7 +110,7 @@ public final class AppState {
     /// The only place a concrete engine is named. Uses production libmpv (MPVKit) by default.
     public let engine: any PlaybackEngine
     public let buildProfile = BuildProfileInfo.loadCurrent()
-    private(set) var client = SeikaiClient()
+    private(set) var client: SeikaiClient
 
     private var monitorTask: Task<Void, Never>?
     private var skipTask: Task<Void, Never>?
@@ -122,6 +122,8 @@ public final class AppState {
     private var lastAdvanceStartedAt: Date?
     private var startsFromBeginning = false
     private var pendingResume: Double?
+    private var releaseAttempts = ReleaseAttempts()
+    private var sourceLookup: Task<[Release], Error>?
     private var preparation: Task<Playback, Error>?
     private var writer: PlaybackWriter?
     private var closing: Task<Void, Never>?
@@ -166,7 +168,10 @@ public final class AppState {
         case home, library, discover, settings, search
     }
 
-    public init() {
+    public convenience init() { self.init(client: SeikaiClient()) }
+
+    init(client: SeikaiClient) {
+        self.client = client
         let d = Self.defaults
         autoPlayNextEnabled = d.object(forKey: "pref.autoPlayNext") as? Bool ?? true
         skipMode = SkipMode(defaults: d)
@@ -578,6 +583,7 @@ public final class AppState {
         finishPlayback()
         startsFromBeginning = fromBeginning
         pendingResume = fromBeginning ? 0 : nil
+        releaseAttempts = ReleaseAttempts()
         activeAnime = anime
         pendingEpisode = episode
         activeEpisodeQueue = queue ?? []
@@ -607,15 +613,20 @@ public final class AppState {
         }
         pendingEpisode = selected
         loadEpisodeTitles(for: anime.id)
+        await findAndOpen(position: pendingResume)
+    }
+
+    private func findAndOpen(position: Double?) async {
+        let generation = playGeneration
         streamActivity = .findingRelease
         await loadSourcesForCurrentEpisode()
         guard generation == playGeneration else { return }
-        guard let source = availableSources.first else {
+        guard let source = releaseAttempts.firstAfterLookup(in: availableSources) else {
             playerPresentationError = sourcesError ?? "No releases found for this episode."
             isStartingStream = false
             return
         }
-        await open(source, position: fromBeginning ? 0 : nil)
+        await open(source, position: position)
     }
 
     public func loadSourcesForCurrentEpisode() async {
@@ -624,7 +635,9 @@ public final class AppState {
         isLoadingSources = true
         sourcesError = nil
         do {
-            let items = try await client.releases("\(anime.id):\(episode.episodeNumber)")
+            let lookup = Task { [client] in try await client.releases("\(anime.id):\(episode.episodeNumber)") }
+            sourceLookup = lookup
+            let items = try await lookup.value
             guard generation == playGeneration else { return }
             availableSources = items
             if let current = items.first(where: isCurrentSource) { activeSource = current }
@@ -632,6 +645,7 @@ public final class AppState {
             guard generation == playGeneration else { return }
             sourcesError = SeikaiClientError.viewerMessage(for: error, host: client.host)
         }
+        sourceLookup = nil
         isLoadingSources = false
     }
 
@@ -650,17 +664,22 @@ public final class AppState {
         await open(source, position: position)
     }
 
-    private func open(_ source: Release, position: Double?) async {
+    private func open(_ source: Release, position: Double?, attempt: Int = 1, began: Date = Date()) async {
         guard let anime = activeAnime, let episode = pendingEpisode else { return }
         let generation = playGeneration
         let client = client
         let episodeID = "\(anime.id):\(episode.episodeNumber)"
-        let began = Date()
+        // Only the first failure consumes the episode's switch. Subsequent
+        // attempts in this same start stay bounded by the release list.
+        let next = sourceRecovery.canTryAlternative || attempt > 1
+            ? releaseAttempts.alternative(to: source, in: availableSources, attempt: attempt) : nil
+        let selection: PlaybackSelection? = next == nil ? nil :
+            (attempt == 1 && releaseAttempts.failed.isEmpty ? .automatic : .retry)
         activeSource = source
         pendingResume = position
         streamActivity = .preparing
         do {
-            let task = Task { try await client.start(episodeID, source: source) }
+            let task = Task { try await client.start(episodeID, source: source, alternate: selection) }
             preparation = task
             let playback = try await task.value
             guard generation == playGeneration else {
@@ -691,14 +710,18 @@ public final class AppState {
             startPlaybackMonitor()
         } catch {
             guard generation == playGeneration else { return }
-            if case SeikaiClientError.httpError(422, _) = error {
-                availableSources.removeAll { $0.id == source.id }
-                activeSource = nil
-            }
-            if let alternative = availableSources.first(where: { !isCurrentSource($0) }), sourceRecovery.tryAlternative() {
-                recoveryNotice = "Trying \(alternative.title)"
-                await open(alternative, position: position)
-                return
+            preparation = nil
+            if let failure = error as? SeikaiClientError, failure.canTryAnotherRelease {
+                if case .httpError(let code, _) = failure, code == 404 || code == 422 {
+                    availableSources.removeAll { $0.id == source.id }
+                    activeSource = nil
+                }
+                if !sourceRecovery.isManuallySelectedSource { releaseAttempts.recordFailure(source) }
+                if let next, attempt > 1 || sourceRecovery.tryAlternative() {
+                    recoveryNotice = "Trying \(next.title)"
+                    await open(next, position: position, attempt: attempt + 1, began: began)
+                    return
+                }
             }
             isStartingStream = false
             playerPresentationError = SeikaiClientError.viewerMessage(for: error, host: client.host)
@@ -707,6 +730,26 @@ public final class AppState {
 
     func retryLastPlay() async {
         guard let anime = activeAnime, !isStartingStream else { return }
+        if activeItem == nil, !sourceRecovery.isManuallySelectedSource,
+           !releaseAttempts.failed.isEmpty, canChangeSource {
+            sourceRecovery = StallRecoveryController()
+            if let next = releaseAttempts.untried(in: availableSources) {
+                recoveryNotice = "Trying \(next.title)"
+                await switchToSource(next, manual: false)
+            } else {
+                // A new lookup may offer a release that was missing on the first Play.
+                playGeneration += 1
+                isStartingStream = true
+                finishPlayback()
+                activeSource = nil
+                availableSources = []
+                isLoadingSources = false
+                recoveryNotice = nil
+                playerPresentationError = nil
+                await findAndOpen(position: pendingResume)
+            }
+            return
+        }
         if let activeSource, activeItem != nil || pendingResume != nil || sourceRecovery.isManuallySelectedSource {
             await switchToSource(activeSource, manual: sourceRecovery.isManuallySelectedSource)
         } else {
@@ -727,6 +770,8 @@ public final class AppState {
     }
 
     private func finishPlayback() {
+        sourceLookup?.cancel()
+        sourceLookup = nil
         preparation?.cancel()
         preparation = nil
         monitorTask?.cancel()
@@ -749,6 +794,7 @@ public final class AppState {
 
     public func closePlayer() {
         pendingResume = nil
+        releaseAttempts = ReleaseAttempts()
         playGeneration += 1
         finishPlayback()
         activeAnime = nil

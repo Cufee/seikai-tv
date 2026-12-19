@@ -9,10 +9,14 @@ public actor ImagePipeline {
     /// Decoded images. `NSCache` is thread-safe, so views read it directly without hopping to the actor.
     private nonisolated(unsafe) let cache = NSCache<NSString, PlatformImage>()
     private let client: SeikaiClient?
-    private var inFlight: [String: Task<PlatformImage?, Never>] = [:]
+    private var inFlight: [String: Task<PlatformImage, Error>] = [:]
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private let maximumDownloads = 3
+    private let cooldowns = NSCache<NSURL, NSDate>()
 
     init(client: SeikaiClient? = nil) {
         self.client = client
+        cooldowns.countLimit = 256
         cache.countLimit = 400
         cache.totalCostLimit = 150 * 1024 * 1024 // 150 MB decoded bitmap budget
     }
@@ -28,39 +32,83 @@ public actor ImagePipeline {
     }
 
     public func image(for url: URL, maxPixelSize: CGFloat) async -> PlatformImage? {
+        var failures = 0, waits = 0
+        var waitedForThumbnail = false
+        while !Task.isCancelled {
+            var delay = 1
+            do {
+                return try await attempt(url, maxPixelSize: maxPixelSize)
+            } catch let retry as SeikaiClient.ImageRetry {
+                // A busy server may not have tried the image provider yet.
+                if retry.busy { waits += 1 } else { failures += 1 }
+                delay = retry.seconds
+            } catch let error as URLError where [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(error.code) {
+                failures += 1
+            } catch {
+                return nil
+            }
+            guard failures < 3, waits <= 6 else { return nil }
+            // Active stills can outlive the server's one-minute negative cache.
+            // Only a visible consumer waits this long, at most once per visit.
+            if delay > 15 {
+                guard !waitedForThumbnail, delay <= 60, url.path.hasPrefix("/v1/thumbnails/"),
+                      !url.path.hasSuffix("/saved") else { return nil }
+                waitedForThumbnail = true
+            }
+            if failures > 1 { delay = max(delay, 2) }
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return nil }
+        }
+        return nil
+    }
+
+    private func attempt(_ url: URL, maxPixelSize: CGFloat) async throws -> PlatformImage? {
+        guard let client else { return nil }
         let bucket = Self.bucket(maxPixelSize)
-        let key = "\(url.absoluteString)#\(bucket)" as NSString
-
-        if let hit = cache.object(forKey: key) {
-            return hit
+        let key = "\(url.absoluteString)#\(bucket)"
+        // Only a live transfer occupies a slot. Recheck the cache and shared request
+        // after waiting, as another card may have filled either in the meantime.
+        defer {
+            if inFlight.count < maximumDownloads, !waiting.isEmpty { waiting.removeFirst().resume() }
         }
-
-        let keyStr = key as String
-        if let existing = inFlight[keyStr] {
-            return await existing.value
+        while true {
+            try Task.checkCancellation()
+            if let hit = cache.object(forKey: key as NSString) { return hit }
+            if let existing = inFlight[key] { return try await existing.value }
+            if let deadline = cooldowns.object(forKey: url as NSURL), deadline.timeIntervalSinceNow > 0 {
+                let remaining = Int(exactly: ceil(deadline.timeIntervalSinceNow)) ?? Int.max
+                throw SeikaiClient.ImageRetry(seconds: max(1, remaining), busy: true)
+            }
+            if inFlight.count < maximumDownloads { break }
+            await withCheckedContinuation { waiting.append($0) }
         }
-
-        // Detached: downloading and decoding run off the actor, several at a time, instead of one decode
-        // at a time behind every other image request.
-        let task = Task.detached(priority: .userInitiated) { [client] () -> PlatformImage? in
-            guard let client, let data = try? await client.image(url) else { return nil }
-            return Self.downsample(data: data, maxPixelSize: CGFloat(bucket))
+        let task = Task.detached(priority: .userInitiated) { () throws -> PlatformImage in
+            let data = try await client.image(url)
+            guard let image = Self.downsample(data: data, maxPixelSize: CGFloat(bucket)) else {
+                throw SeikaiClient.ImageRetry(seconds: 1, busy: false)
+            }
+            return image
         }
-
-        inFlight[keyStr] = task
-        let img = await task.value
-        inFlight[keyStr] = nil
-
-        if let img {
-            let cost = img.decodedByteCount
-            cache.setObject(img, forKey: key, cost: cost)
+        inFlight[key] = task
+        defer { inFlight[key] = nil }
+        do {
+            let image = try await task.value
+            cache.setObject(image, forKey: key as NSString, cost: image.decodedByteCount)
+            cooldowns.removeObject(forKey: url as NSURL)
+            return image
+        } catch let retry as SeikaiClient.ImageRetry {
+            // A newly mounted copy must also honor a pending Retry-After.
+            cooldowns.setObject(NSDate(timeIntervalSinceNow: Double(retry.seconds)), forKey: url as NSURL)
+            throw retry
         }
-        return img
     }
 
     public func prefetch(urls: [URL], maxPixelSize: CGFloat) {
-        for url in urls.prefix(64) {
-            Task { _ = await image(for: url, maxPixelSize: maxPixelSize) }
+        Task(priority: .utility) {
+            for url in urls.prefix(64) {
+                // Leave room for visible cards. Only a visible consumer retries a miss.
+                guard inFlight.count < maximumDownloads - 1 else { return }
+                _ = try? await attempt(url, maxPixelSize: maxPixelSize)
+            }
         }
     }
 
@@ -94,7 +142,8 @@ public struct CachedArtworkView<Placeholder: View>: View {
     @ViewBuilder public let placeholder: () -> Placeholder
 
     /// The image last loaded, with the address it belongs to.
-    @State private var loaded: (urlString: String, image: PlatformImage)?
+    @State private var loaded: (id: String, image: PlatformImage)?
+    private var loadID: String? { urlString.map { "\($0)#\(maxPixelSize)" } }
 
     public init(
         urlString: String?,
@@ -112,7 +161,7 @@ public struct CachedArtworkView<Placeholder: View>: View {
     /// cache already holds.
     private var image: PlatformImage? {
         guard let urlString else { return nil }
-        if let loaded, loaded.urlString == urlString { return loaded.image }
+        if let loaded, loaded.id == loadID { return loaded.image }
         return URL(string: urlString).flatMap { ImagePipeline.shared.cachedImage(for: $0, maxPixelSize: maxPixelSize) }
     }
 
@@ -126,13 +175,13 @@ public struct CachedArtworkView<Placeholder: View>: View {
                 placeholder()
             }
         }
-        .task(id: urlString) {
+        .task(id: loadID) {
             // Also when the memory cache already had the image: the cache drops entries under pressure,
             // and a view that only read from it would fall back to its placeholder with nothing to
             // bring the image back. Holding it here keeps it for as long as the view is on screen.
-            guard let urlString, let url = URL(string: urlString), loaded?.urlString != urlString else { return }
-            if let fetched = await ImagePipeline.shared.image(for: url, maxPixelSize: maxPixelSize) {
-                loaded = (urlString, fetched)
+            guard let loadID, let urlString, let url = URL(string: urlString), loaded?.id != loadID else { return }
+            if let fetched = await ImagePipeline.shared.image(for: url, maxPixelSize: maxPixelSize), !Task.isCancelled {
+                loaded = (loadID, fetched)
             }
         }
     }

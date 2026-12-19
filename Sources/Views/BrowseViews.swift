@@ -60,13 +60,10 @@ struct SearchView: View {
 
                 if !search.isFiltering {
                     if let trending = appState.discovery.shelf(.trending), !trending.items.isEmpty {
-                        HStack(alignment: .firstTextBaseline, spacing: 18) {
-                            Text(trending.title)
-                                .font(TVStyle.shelfTitle)
-                                .foregroundStyle(.white)
-                            freshnessLabel(trending.freshness)
-                        }
-                        .padding(.horizontal, TVStyle.edge)
+                        Text(trending.title)
+                            .font(TVStyle.shelfTitle)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, TVStyle.edge)
                         PosterGrid(items: Array(trending.items.prefix(14)), compact: true)
                     }
                 } else {
@@ -144,7 +141,6 @@ struct SearchView: View {
                     .foregroundStyle(TVStyle.textTertiary)
                     .accessibilityIdentifier("search.count")
             }
-            if !search.isLoading { freshnessLabel(search.freshness) }
         }
         .padding(.horizontal, TVStyle.edge)
     }
@@ -325,16 +321,6 @@ struct SearchView: View {
             if refocusAfterClear == target { refocusAfterClear = nil }
         }
         #endif
-    }
-
-    @ViewBuilder
-    private func freshnessLabel(_ freshness: CatalogFreshness?) -> some View {
-        if let freshness {
-            Text(freshness.catalogNote)
-                .font(.system(size: 23, weight: .medium))
-                .foregroundStyle(TVStyle.textTertiary)
-                .lineLimit(1)
-        }
     }
 }
 

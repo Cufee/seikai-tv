@@ -1,13 +1,5 @@
 import SwiftUI
 
-extension CatalogFreshness {
-    var catalogNote: String {
-        let label = stale ? "Cached catalog" : "Catalog"
-        guard let asOf else { return label }
-        return "\(label) as of \(asOf.formatted(date: .abbreviated, time: .shortened))"
-    }
-}
-
 /// Discover: a banner about whichever poster has focus, a bar of four categories, and the category's
 /// rows. The banner explains why the show is in the row without requesting details for each poster.
 struct DiscoverView: View {
@@ -318,14 +310,6 @@ struct DiscoverView: View {
             }
 
             Spacer(minLength: 0)
-
-            let freshness = catalog.shelves(in: category).reduce(nil as CatalogFreshness?) {
-                CatalogFreshness.oldest($0, $1.freshness)
-            }
-            Text(freshness?.catalogNote ?? "Lists from AniList")
-                .font(.system(size: 23, weight: .medium))
-                .foregroundStyle(TVStyle.textTertiary)
-                .lineLimit(1)
         }
         .padding(.horizontal, TVStyle.edge)
         .padding(.top, 6)
@@ -434,16 +418,9 @@ struct DiscoverView: View {
     @ViewBuilder
     private var archive: some View {
         VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: 24) {
-                Text("Browse by Season")
-                    .font(TVStyle.shelfTitle)
-                    .foregroundStyle(.white)
-                if let freshness = catalog.archiveFreshness[archiveSeason] {
-                    Text(freshness.catalogNote)
-                        .font(.system(size: 23, weight: .medium))
-                        .foregroundStyle(TVStyle.textTertiary)
-                }
-            }
+            Text("Browse by Season")
+                .font(TVStyle.shelfTitle)
+                .foregroundStyle(.white)
 
             HStack(spacing: 40) {
                 TabsPicker(
