@@ -43,7 +43,20 @@ struct PairedAccount: Codable, Sendable {
 
 public struct Release: Decodable, Sendable, Identifiable, Equatable {
     public let id, title: String
-    private let kind, provider: String?
+    private let kind, provider, resolution: String?
+    private let slow, unseeded: Bool?
+
+    var canPreferQuality: Bool { slow != true && unseeded != true }
+
+    var videoResolution: String? {
+        let pattern = #/\b[1-9][0-9]{2,3}p\b/#
+        if let resolution {
+            return resolution.wholeMatch(of: pattern) == nil ? nil : resolution
+        }
+        // Older servers only include the quality in the release label.
+        let matches = title.lowercased().matches(of: pattern)
+        return matches.count == 1 ? String(matches[0].output) : nil
+    }
 
     var isProviderTorrent: Bool { kind == "torrent" && provider?.isEmpty == false }
 

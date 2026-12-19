@@ -64,15 +64,23 @@ public final class AppState {
     public var metrics = PlaybackMetrics()
     public var playerPresentationError: String?
     private var skipRequest: SkipRequest? {
-        SkipRequest(playback: activeItem?.id, duration: engine.displayDuration,
-                    confirmed: engine.positionConfirmed, mode: skipMode)
+        SkipRequest(playback: activeItem?.id, duration: engine.displayDuration, confirmed: engine.positionConfirmed)
     }
-    private var loadedSkips: (request: SkipRequest, segments: [PlayerSkipSegment])?
-    var skipSegments: [PlayerSkipSegment] {
+    private var loadedSkips: (request: SkipRequest, marks: PlaybackSkips)?
+    private var playbackSkips: PlaybackSkips? {
         // The duration can change before the next monitor tick cancels the old request.
-        guard let loadedSkips, loadedSkips.request == skipRequest else { return [] }
-        return loadedSkips.segments
+        guard let loadedSkips, loadedSkips.request == skipRequest else { return nil }
+        return loadedSkips.marks
     }
+    var skipSegments: [PlayerSkipSegment] {
+        guard let marks = playbackSkips else { return [] }
+        // TV Kit checks the current interval on every playhead update. Only
+        // look for a successor when it could take over a matching ending.
+        let atEnding = marks.finalCredits.map { engine.currentTime >= $0.start } ?? false
+        return marks.playerSegments(mode: skipMode, autoplay: autoPlayNextEnabled,
+                                    hasNext: atEnding && nextEpisodeInQueue != nil)
+    }
+    var finalCreditsStart: Double? { playbackSkips?.finalCredits?.start }
 
     // Source selection & stall recovery state
     public var availableSources: [Release] = []
@@ -94,16 +102,20 @@ public final class AppState {
 
     // MARK: Preferences (non-secret; `UserDefaults`)
 
-    public var autoPlayNextEnabled: Bool { didSet { Self.defaults.set(autoPlayNextEnabled, forKey: "pref.autoPlayNext") } }
-    var skipMode: SkipMode { didSet { Self.defaults.set(skipMode.rawValue, forKey: "pref.skipMode") } }
-    public var playbackRate: Float { didSet { Self.defaults.set(playbackRate, forKey: "pref.playbackRate") } }
-    public var stillWatchingLimit: Int { didSet { Self.defaults.set(stillWatchingLimit, forKey: "pref.stillWatchingLimit") } }
-    public var showPlaybackStatsOverlay: Bool { didSet { Self.defaults.set(showPlaybackStatsOverlay, forKey: "pref.statsOverlay") } }
-    public var channelChangesEpisode: Bool { didSet { Self.defaults.set(channelChangesEpisode, forKey: "pref.channelChangesEpisode") } }
-    public var colorKeysEnabled: Bool { didSet { Self.defaults.set(colorKeysEnabled, forKey: "pref.colorKeys") } }
-    public var playPauseStartsPlayback: Bool { didSet { Self.defaults.set(playPauseStartsPlayback, forKey: "pref.playPauseStarts") } }
+    public var autoPlayNextEnabled: Bool { didSet { defaults.set(autoPlayNextEnabled, forKey: "pref.autoPlayNext") } }
+    var skipMode: SkipMode { didSet { defaults.set(skipMode.rawValue, forKey: "pref.skipMode") } }
+    public var playbackRate: Float { didSet { defaults.set(playbackRate, forKey: "pref.playbackRate") } }
+    public var stillWatchingLimit: Int { didSet { defaults.set(stillWatchingLimit, forKey: "pref.stillWatchingLimit") } }
+    public var showPlaybackStatsOverlay: Bool { didSet { defaults.set(showPlaybackStatsOverlay, forKey: "pref.statsOverlay") } }
+    public var channelChangesEpisode: Bool { didSet { defaults.set(channelChangesEpisode, forKey: "pref.channelChangesEpisode") } }
+    public var colorKeysEnabled: Bool { didSet { defaults.set(colorKeysEnabled, forKey: "pref.colorKeys") } }
+    public var playPauseStartsPlayback: Bool { didSet { defaults.set(playPauseStartsPlayback, forKey: "pref.playPauseStarts") } }
 
-    private static let defaults = UserDefaults.standard
+    private static let resolutionKey = "pref.videoResolution"
+    private(set) var preferredResolution: String? {
+        didSet { defaults.set(preferredResolution, forKey: Self.resolutionKey) }
+    }
+    private let defaults: UserDefaults
 
     // MARK: Subsystems
 
@@ -114,7 +126,6 @@ public final class AppState {
 
     private var monitorTask: Task<Void, Never>?
     private var skipTask: Task<Void, Never>?
-    private var countdownTask: Task<Void, Never>?
     /// True while a panel is open over the player: the Up Next countdown waits, so the next episode
     /// doesn't start while the viewer is choosing one in the Episodes row.
     public var isAutoNextHeld = false
@@ -172,17 +183,18 @@ public final class AppState {
 
     public convenience init() { self.init(client: SeikaiClient()) }
 
-    init(client: SeikaiClient) {
+    init(client: SeikaiClient, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        preferredResolution = defaults.string(forKey: Self.resolutionKey)
         self.client = client
-        let d = Self.defaults
-        autoPlayNextEnabled = d.object(forKey: "pref.autoPlayNext") as? Bool ?? true
-        skipMode = SkipMode(defaults: d)
-        playbackRate = d.object(forKey: "pref.playbackRate") as? Float ?? 1.0
-        stillWatchingLimit = d.object(forKey: "pref.stillWatchingLimit") as? Int ?? 3
-        showPlaybackStatsOverlay = d.object(forKey: "pref.statsOverlay") as? Bool ?? false
-        channelChangesEpisode = d.object(forKey: "pref.channelChangesEpisode") as? Bool ?? true
-        colorKeysEnabled = d.object(forKey: "pref.colorKeys") as? Bool ?? true
-        playPauseStartsPlayback = d.object(forKey: "pref.playPauseStarts") as? Bool ?? true
+        autoPlayNextEnabled = defaults.object(forKey: "pref.autoPlayNext") as? Bool ?? true
+        skipMode = SkipMode(defaults: defaults)
+        playbackRate = defaults.object(forKey: "pref.playbackRate") as? Float ?? 1.0
+        stillWatchingLimit = defaults.object(forKey: "pref.stillWatchingLimit") as? Int ?? 3
+        showPlaybackStatsOverlay = defaults.object(forKey: "pref.statsOverlay") as? Bool ?? false
+        channelChangesEpisode = defaults.object(forKey: "pref.channelChangesEpisode") as? Bool ?? true
+        colorKeysEnabled = defaults.object(forKey: "pref.colorKeys") as? Bool ?? true
+        playPauseStartsPlayback = defaults.object(forKey: "pref.playPauseStarts") as? Bool ?? true
 
         let engine = MPVPlaybackEngine()
         self.engine = engine
@@ -642,7 +654,7 @@ public final class AppState {
         streamActivity = .findingRelease
         await loadSourcesForCurrentEpisode(forPlayback: true)
         guard generation == playGeneration else { return }
-        guard let source = releaseAttempts.firstAfterLookup(in: availableSources) else {
+        guard let source = releaseAttempts.firstAfterLookup(in: availableSources, preferredResolution: preferredResolution) else {
             playerPresentationError = sourcesError ?? "No releases found for this episode."
             reportPlay()
             isStartingStream = false
@@ -675,6 +687,24 @@ public final class AppState {
 
     func isCurrentSource(_ source: Release) -> Bool { source.id == activeSource?.id }
 
+    var releaseQualities: ReleaseQualities {
+        ReleaseQualities(sources: availableSources, current: activeSource, height: engine.videoHeight)
+    }
+
+    // Auto restores the server default for future starts and lets the current
+    // stream keep playing. Pinning its current quality also needs no reload.
+    func selectQuality(_ resolution: String?) -> Release? {
+        guard canChangeSource else { return nil }
+        guard let resolution else {
+            preferredResolution = nil
+            if sourceRecovery.isManuallySelectedSource { sourceRecovery = StallRecoveryController() }
+            return nil
+        }
+        guard let source = releaseQualities.byResolution[resolution] else { return nil }
+        preferredResolution = resolution
+        return isCurrentSource(source) ? nil : source
+    }
+
     func switchToSource(_ source: Release, manual: Bool) async {
         guard canChangeSource, let source = availableSources.first(where: { $0.id == source.id })
             ?? (isCurrentSource(source) ? activeSource : nil) else { return }
@@ -685,6 +715,9 @@ public final class AppState {
         playerPresentationError = nil
         finishPlayback()
         if manual {
+            if let resolution = source.videoResolution {
+                preferredResolution = resolution
+            }
             playStarted = nil
             sourceRecovery.recordManualSelection()
         }
@@ -810,7 +843,6 @@ public final class AppState {
         skipTask?.cancel()
         skipTask = nil
         loadedSkips = nil
-        countdownTask?.cancel()
         savePosition()
         if let writer {
             let latest = writer.finish()
@@ -875,6 +907,12 @@ public final class AppState {
                 let engine = self.engine
                 if let ttff = engine.ttffMs, self.metrics.startupTTFFMs == nil {
                     self.metrics.startupTTFFMs = ttff
+                    // An unlabeled manual release can supply its height once
+                    // decoded. Never learn a new preference from fallback.
+                    if self.sourceRecovery.isManuallySelectedSource, self.activeSource?.videoResolution == nil,
+                       (100...9999).contains(engine.videoHeight) {
+                        self.preferredResolution = "\(engine.videoHeight)p"
+                    }
                     self.reportPlay(firstFrame: ttff)
                     if let started = self.lastAdvanceStartedAt {
                         self.metrics.lastNextTransitionMs = Int(Date().timeIntervalSince(started) * 1000)
@@ -886,11 +924,13 @@ public final class AppState {
                     requested = self.skipRequest
                     self.skipTask?.cancel()
                     self.loadedSkips = nil
-                    if let requested {
+                    // Even with skip buttons disabled, a successor needs the
+                    // final credits marker to offer Play Next at the right time.
+                    if let requested, self.skipMode != .off || self.nextEpisodeInQueue != nil {
                         self.skipTask = Task { [weak self, client = self.client] in
-                            let segments = await client.skipSegments(playback: requested.playback, durationMs: requested.durationMs)
+                            let marks = await client.playbackSkips(playback: requested.playback, durationMs: requested.durationMs)
                             guard !Task.isCancelled, self?.skipRequest == requested else { return }
-                            self?.loadedSkips = (requested, segments)
+                            self?.loadedSkips = (requested, marks)
                         }
                     }
                 }
@@ -901,7 +941,6 @@ public final class AppState {
                 }
                 let action: StallRecoveryController.Action
                 if case .failed = engine.status {
-                    self.countdownTask?.cancel()
                     self.autoNext.resetForNewEpisode()
                     if self.isSourcePickerOpen { continue }
                     action = self.sourceRecovery.tryAlternative() ? .switchToAlternativeSource : .surfaceManualSourcePicker
@@ -935,33 +974,22 @@ public final class AppState {
                     if case .failed = engine.status { return }
                 }
                 let previous = self.autoNext.state
-                self.autoNext.update(currentTime: engine.currentTime, duration: engine.displayDuration,
+                self.autoNext.update(currentTime: engine.confirmedTime ?? 0, duration: engine.displayDuration,
                     isPaused: engine.isPaused || !engine.positionConfirmed || engine.status != .playing,
                     eofReached: engine.eofReached, hasNextEpisode: self.nextEpisodeInQueue != nil,
-                    autoPlayEnabled: self.autoPlayNextEnabled, endReason: engine.endReason, isHeld: self.isAutoNextHeld)
-                if case .countdown = self.autoNext.state, previous == .idle { self.startAutoNextCountdownTimer() }
-            }
-        }
-    }
-
-    private func startAutoNextCountdownTimer() {
-        let generation = playGeneration
-        countdownTask?.cancel()
-        countdownTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                guard let self, !Task.isCancelled else { return }
-                guard generation == self.playGeneration, !self.autoNext.cancelIfInterrupted(self.engine.endReason) else { return }
-                if self.isAutoNextHeld { continue }
-                if self.autoNext.tickCountdownSecond() {
+                    autoPlayEnabled: self.autoPlayNextEnabled, endReason: engine.endReason,
+                    isHeld: self.isAutoNextHeld || self.backgrounded || self.isUserScrubbing || engine.isSeeking || engine.status == .buffering,
+                    creditsStart: self.finalCreditsStart, autoSkipEnabled: self.skipMode == .auto,
+                    playbackRate: Double(engine.rate))
+                if self.autoNext.state == .advancing, previous != .advancing {
+                    // Opening the next episode cancels this monitor. Start the new
+                    // request outside it and check that the old stream still owns it.
                     Task { @MainActor in
                         guard generation == self.playGeneration, !self.autoNext.cancelIfInterrupted(self.engine.endReason),
                               self.autoNext.state == .advancing else { return }
                         await self.advanceToNextEpisodeInPlace()
                     }
-                    return
                 }
-                guard case .countdown = self.autoNext.state else { return }
             }
         }
     }

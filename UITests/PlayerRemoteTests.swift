@@ -99,6 +99,8 @@ final class PlayerRemoteTests: ReplayRemoteTestCase {
     }
 
     func testManualReleaseSwitchAndBackRestoresSourceButton() throws {
+        // Start deterministically even if a prior replay left a saved preference.
+        app.launchArguments = ["-pref.videoResolution", "720p"]
         let episode = try playFromHome()
         openSources(episode: episode, stream: "Local · 1280×720")
         let hd = release("720p")
@@ -121,6 +123,21 @@ final class PlayerRemoteTests: ReplayRemoteTestCase {
         XCTAssertTrue(sources.waitForNonExistence(timeout: 5))
         XCTAssertTrue(sourceButton.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         backThroughHUDToHome()
+
+        // A fresh process should remember the quality independently of the old release ID.
+        app.launchArguments = []
+        try playFromHome()
+        press(.up)
+        XCTAssertTrue(timeline.waitForExistence(timeout: 5))
+        let details = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '852×480'")).firstMatch
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        press(.up)
+        press(.select)
+        let quality = app.buttons["player.option.quality-480p"]
+        XCTAssertTrue(quality.waitForExistence(timeout: 5))
+        XCTAssertTrue(quality.isSelected)
+        XCTAssertTrue(app.buttons["player.option.quality-auto"].exists)
+        XCTAssertTrue(app.buttons["player.option.quality-720p"].exists)
     }
 
     private func release(_ resolution: String) -> XCUIElement {

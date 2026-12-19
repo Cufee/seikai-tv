@@ -17,7 +17,18 @@ struct SettingsView: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 44) {
                 SettingsSection("Playback") {
-                    SettingsToggle("Play Next Episode Automatically", isOn: $state.autoPlayNextEnabled)
+                    SettingsChoice(
+                        "Autoplay",
+                        selection: Binding<Int?>(
+                            get: { appState.autoPlayNextEnabled ? appState.stillWatchingLimit : nil },
+                            set: { limit in
+                                if let limit { appState.stillWatchingLimit = limit }
+                                appState.autoPlayNextEnabled = limit != nil
+                            }
+                        ),
+                        options: [(nil, "Off"), (2, "Ask after 2 episodes"), (3, "Ask after 3 episodes"),
+                                  (5, "Ask after 5 episodes"), (0, "Always")]
+                    )
                     SettingsChoice(
                         "Openings and Endings",
                         selection: $state.skipMode,
@@ -27,11 +38,6 @@ struct SettingsView: View {
                         "Playback Speed",
                         selection: Binding(get: { appState.playbackRate }, set: { appState.setPlaybackRate($0) }),
                         options: [0.75, 1.0, 1.25, 1.5, 2.0].map { ($0, $0 == 1 ? "Normal" : TVFormat.rate($0)) }
-                    )
-                    SettingsChoice(
-                        "Ask “Still Watching?”",
-                        selection: $state.stillWatchingLimit,
-                        options: [(2, "After 2 episodes"), (3, "After 3 episodes"), (5, "After 5 episodes"), (0, "Never")]
                     )
                 }
 
@@ -67,6 +73,8 @@ struct SettingsView: View {
                 SettingsSection("Credits") {
                     CreditLink(title: "Episode images: TVmaze", url: URL(string: "https://www.tvmaze.com/")!)
                     CreditLink(title: "CC BY-SA 4.0", url: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!)
+                    CreditLink(title: "Skip times from AniSkip", url: URL(string: "https://aniskip.com/")!)
+                    CreditLink(title: "ODbL 1.0", url: URL(string: "https://opendatacommons.org/licenses/odbl/1-0/")!)
                 }
             }
             .padding(.leading, TVStyle.edge + 660)

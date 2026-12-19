@@ -1,5 +1,29 @@
 import Foundation
 
+/// One choice per quality, preserving the server's order among equivalent releases.
+/// Keep the actual playing file for its row, even if a refreshed list omits it.
+struct ReleaseQualities {
+    private(set) var byResolution: [String: Release] = [:]
+    let playing: String?
+
+    init(sources: [Release], current: Release?, height: Int) {
+        for source in sources where source.id != current?.id {
+            guard let label = source.videoResolution, byResolution[label] == nil else { continue }
+            byResolution[label] = source
+        }
+        playing = (100...9999).contains(height) ? "\(height)p" : current?.videoResolution
+        if let current, let playing { byResolution[playing] = current }
+    }
+
+    func menu(preferred: String?) -> PlayerQuality? {
+        guard !byResolution.isEmpty else { return nil }
+        let labels = byResolution.keys.sorted { $0.localizedStandardCompare($1) == .orderedDescending }
+        return PlayerQuality(choices: labels.map { .init(id: $0, title: $0) },
+                             selectedID: preferred == playing ? preferred : nil,
+                             autoDetail: playing.map { "Playing \($0)" })
+    }
+}
+
 /// Remember failed opens for one episode, even across a user-initiated Retry.
 /// Manual picks can still open any listed release.
 struct ReleaseAttempts {
@@ -10,7 +34,13 @@ struct ReleaseAttempts {
     }
 
     /// After exhausting the list, try newly returned releases before repeating any.
-    mutating func firstAfterLookup(in sources: [Release]) -> Release? {
+    mutating func firstAfterLookup(in sources: [Release], preferredResolution: String?) -> Release? {
+        // Prefer the first matching release on a fresh Play. Retries and fallback
+        // keep the server's order and never repeat a failed release prematurely.
+        if failed.isEmpty, let preferredResolution,
+           let match = sources.first(where: { $0.canPreferQuality && $0.videoResolution == preferredResolution }) {
+            return match
+        }
         if let next = untried(in: sources) { return next }
         guard let first = sources.first else { return nil }
         failed.removeAll()

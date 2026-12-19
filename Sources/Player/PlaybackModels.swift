@@ -13,38 +13,65 @@ struct SkipRequest: Equatable {
     let playback: String
     let durationMs: Int
 
-    init?(playback: String?, duration: Double, confirmed: Bool, mode: SkipMode) {
-        guard let playback, confirmed, mode != .off, (0.001...86400).contains(duration) else { return nil }
+    init?(playback: String?, duration: Double, confirmed: Bool) {
+        guard let playback, confirmed, (0.001...86400).contains(duration) else { return nil }
         self.playback = playback
         durationMs = Int((duration * 1000).rounded())
     }
 }
 
+struct PlaybackSkips: Sendable {
+    var segments: [PlayerSkipSegment] = []
+    var finalCredits: PlayerSkipSegment?
+
+    // When Up Next owns the ending, TV Kit must not also seek to its end.
+    // Keep it reserved even after Back or a rewind so the credits can play.
+    func playerSegments(mode: SkipMode, autoplay: Bool, hasNext: Bool) -> [PlayerSkipSegment] {
+        guard mode != .off else { return [] }
+        guard let finalCredits, hasNext, autoplay || mode == .button else { return segments }
+        return segments.filter { $0.key != finalCredits.key }
+    }
+}
+
 extension SeikaiClient {
-    func skipSegments(playback: String, durationMs: Int) async -> [PlayerSkipSegment] {
+    func playbackSkips(playback: String, durationMs: Int) async -> PlaybackSkips {
         struct Response: Decodable, Sendable {
             struct Interval: Decodable, Sendable {
                 let kind: String
                 let startMs, endMs: Int
+                let manualOnly: Bool?
             }
             let items: [Interval]
         }
 
         let query = [URLQueryItem(name: "durationMs", value: String(durationMs))]
-        guard let response: Response = try? await get("/v1/playbacks/\(playback)/skips", query: query) else { return [] }
-        return response.items.compactMap { item in
-            guard item.startMs >= 0, item.startMs < item.endMs, item.endMs <= durationMs else { return nil }
+        guard let response: Response = try? await get("/v1/playbacks/\(playback)/skips", query: query) else { return PlaybackSkips() }
+        var marks = PlaybackSkips()
+        var endings = 0
+        for item in response.items {
+            guard item.startMs >= 0, item.startMs < item.endMs, item.endMs <= durationMs else { continue }
             let title: String
             switch item.kind {
             case "opening", "mixed-opening": title = "Skip Opening"
-            case "ending", "mixed-ending": title = "Skip Ending"
+            case "ending", "mixed-ending":
+                title = "Skip Ending"
+                endings += 1
             case "recap": title = "Skip Recap"
-            default: return nil
+            default: continue
             }
-            return PlayerSkipSegment(key: "\(item.kind):\(item.startMs):\(item.endMs)",
-                                     start: Double(item.startMs) / 1000, end: Double(item.endMs) / 1000,
-                                     title: title)
+            let segment = PlayerSkipSegment(key: "\(item.kind):\(item.startMs):\(item.endMs)",
+                                            start: Double(item.startMs) / 1000, end: Double(item.endMs) / 1000,
+                                            title: title, autoSkips: item.manualOnly != true && !item.kind.hasPrefix("mixed-"))
+            marks.segments.append(segment)
+            // Match the web player. Preserve any scene after the song and
+            // keep early handoffs outside the server's resume window.
+            if item.kind == "ending", segment.autoSkips, durationMs - item.endMs <= 1000,
+               item.startMs * 10 >= durationMs * 9 {
+                marks.finalCredits = segment
+            }
         }
+        if endings != 1 { marks.finalCredits = nil }
+        return marks
     }
 }
 

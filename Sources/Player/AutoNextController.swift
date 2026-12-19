@@ -19,12 +19,16 @@ public enum PlaybackEndReason: Equatable, Sendable {
 public struct AutoNextController: Sendable {
     public enum State: Equatable, Sendable {
         case idle
+        case offered
         case countdown(secondsRemaining: Int)
         case advancing
         case dismissed
     }
 
     public private(set) var state: State = .idle
+    private var countdownCreditsStart: Double?
+    private var lastTick: TimeInterval?
+    private var grace: TimeInterval = 5
 
     /// After a backward skip, ignore the old end until the seek is sent and playback leaves EOF.
     private enum Rewind: Sendable {
@@ -33,12 +37,14 @@ public struct AutoNextController: Sendable {
     private var rewind = Rewind.none
 
     public mutating func resetForNewEpisode() {
-        state = .idle
-        rewind = .none
+        self = Self()
     }
 
     public mutating func rewound() {
-        guard case .countdown = state else { return }
+        switch state {
+        case .countdown, .offered: break
+        default: return
+        }
         state = .idle
         rewind = .awaitingSeek
     }
@@ -72,9 +78,13 @@ public struct AutoNextController: Sendable {
         hasNextEpisode: @autoclosure () -> Bool,
         autoPlayEnabled: Bool,
         endReason: PlaybackEndReason = .none,
-        isHeld: Bool = false
+        isHeld: Bool = false,
+        creditsStart: Double? = nil,
+        autoSkipEnabled: Bool = false,
+        playbackRate: Double = 1,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) {
-        guard !cancelIfInterrupted(endReason), autoPlayEnabled, state != .dismissed, state != .advancing else { return }
+        guard !cancelIfInterrupted(endReason), state != .dismissed, state != .advancing else { return }
         let verifiedEOF = endReason == .verifiedAudioVideoEnd || eofReached
         switch rewind {
         case .awaitingSeek: return
@@ -84,28 +94,44 @@ public struct AutoNextController: Sendable {
         case .none, .awaitingEnd: break
         }
 
-        let progress = duration > 0 ? currentTime / duration : 0
-        switch state {
-        case .idle:
-            // Only look through the queue when a countdown could actually start.
-            let nearEnd = progress >= 0.92 && duration - currentTime <= 12
-            if verifiedEOF || (nearEnd && !isPaused && rewind == .none), hasNextEpisode() {
-                state = .countdown(secondsRemaining: 5)
-            }
-        case .countdown:
-            // Opening a panel or answering Still Watching can pause playback without cancelling Up Next.
-            if !verifiedEOF && ((isPaused && !isHeld) || (duration > 0 && progress < 0.87)) {
-                state = .idle
-            }
-        case .advancing, .dismissed: break
+        if isHeld {
+            lastTick = nil
+            return
         }
-    }
 
-    /// True only on the tick that finishes the countdown.
-    public mutating func tickCountdownSecond() -> Bool {
-        guard case .countdown(let seconds) = state else { return false }
-        state = seconds == 1 ? .advancing : .countdown(secondsRemaining: seconds - 1)
-        return seconds == 1
+        let early = autoSkipEnabled && autoPlayEnabled ? creditsStart : nil
+        let target = early ?? duration
+        let remaining = verifiedEOF ? 0 : (target - currentTime) / playbackRate
+        let nearEnd = duration > 0 && remaining <= 5 && (early != nil || currentTime >= duration * 0.9)
+        let inCredits = creditsStart.map { currentTime >= $0 } ?? false
+        // Even short credits belong to the skip handler when autoplay is off.
+        // An early card would intercept the remote and prevent that skip.
+        let skipToEnd = autoSkipEnabled && !autoPlayEnabled && creditsStart != nil
+        let canOffer = !isPaused && rewind == .none && !skipToEnd && (nearEnd || inCredits)
+        guard verifiedEOF || canOffer, hasNextEpisode() else {
+            state = .idle
+            return
+        }
+        guard autoPlayEnabled, nearEnd || verifiedEOF else {
+            state = .offered
+            return
+        }
+
+        // The playhead controls the boundary. A late timing or faster rate
+        // must still leave five visible seconds for Back to cancel.
+        if case .countdown = state, countdownCreditsStart == early {
+            if let lastTick { grace -= max(0, now - lastTick) }
+        } else {
+            countdownCreditsStart = early
+            grace = 5
+        }
+        lastTick = now
+        let seconds = max(remaining, grace)
+        if seconds <= 0 && (verifiedEOF || (early != nil && inCredits)) {
+            state = .advancing
+        } else {
+            state = .countdown(secondsRemaining: max(1, Int(ceil(seconds))))
+        }
     }
 }
 

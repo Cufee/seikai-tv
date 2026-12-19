@@ -28,36 +28,116 @@ final class SeikaiTests: XCTestCase {
 
     func testUpNextDistinguishesHeldCountdownFromPauseAndAdvancesOnceAtEOF() {
         var ctrl = AutoNextController()
+        var now: TimeInterval = 0
         func update(_ time: Double, duration: Double = 100, paused: Bool = false, held: Bool = false,
                     next: Bool = true, enabled: Bool = true) {
             ctrl.update(currentTime: time, duration: duration, isPaused: paused, eofReached: time == duration,
-                        hasNextEpisode: next, autoPlayEnabled: enabled, isHeld: held)
+                        hasNextEpisode: next, autoPlayEnabled: enabled, isHeld: held, now: now)
         }
-        update(91) // Under twelve seconds left, but not far enough through the episode.
+        update(91)
         XCTAssertEqual(ctrl.state, .idle)
         update(987, duration: 1000)
         XCTAssertEqual(ctrl.state, .idle)
         update(988, duration: 1000)
+        XCTAssertEqual(ctrl.state, .idle)
+        update(995, duration: 1000)
         XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 5))
-        update(988, duration: 1000, paused: true, held: true)
+        update(995, duration: 1000, paused: true, held: true)
         XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 5))
-        update(988, duration: 1000, paused: true)
+        update(995, duration: 1000, paused: true)
         XCTAssertEqual(ctrl.state, .idle)
         update(100, paused: true, next: false)
         XCTAssertEqual(ctrl.state, .idle)
         update(100, paused: true, enabled: false)
-        XCTAssertEqual(ctrl.state, .idle)
+        XCTAssertEqual(ctrl.state, .offered)
         update(100, paused: true)
-        for _ in 1...4 { XCTAssertFalse(ctrl.tickCountdownSecond()) }
-        XCTAssertTrue(ctrl.tickCountdownSecond())
+        now = 4
+        update(100, paused: true)
+        XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 1))
+        now = 5
+        update(100, paused: true)
         XCTAssertEqual(ctrl.state, .advancing)
-        XCTAssertFalse(ctrl.tickCountdownSecond())
+        update(100, paused: true)
+        XCTAssertEqual(ctrl.state, .advancing)
 
         XCTAssertTrue(ctrl.cancelIfInterrupted(.seekedPastEnd))
         XCTAssertEqual(ctrl.state, .idle)
         update(75)
         update(100, paused: true)
         XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 5), "A fresh EOF can start Up Next after an aborted advance")
+    }
+
+    func testAutomaticNextWaitsForBothCreditsAndFiveUnheldSecondsAtEverySpeed() {
+        for speed in [0.75, 1.0, 2.0] {
+            var ctrl = AutoNextController()
+            func update(_ time: Double, _ now: Double, held: Bool = false) {
+                ctrl.update(currentTime: time, duration: 1440, isPaused: held, eofReached: false,
+                            hasNextEpisode: true, autoPlayEnabled: true, isHeld: held,
+                            creditsStart: 1350, autoSkipEnabled: true, playbackRate: speed, now: now)
+            }
+            update(1350 - speed * 5.1, 0)
+            XCTAssertEqual(ctrl.state, .idle)
+            update(1350 - speed * 5, 1)
+            XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 5))
+            update(1350 - speed * 4, 2)
+            update(1350 - speed * 4, 3, held: true)
+            update(1350 - speed * 4, 30)
+            XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 4))
+            update(1349.95, 34)
+            XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 1))
+            update(1350, 34.1)
+            XCTAssertEqual(ctrl.state, .advancing)
+            ctrl.resetForNewEpisode()
+            update(1349, 40)
+            update(1350, 41)
+            XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 4))
+            ctrl.dismiss()
+            update(1360, 51)
+            XCTAssertEqual(ctrl.state, .dismissed)
+        }
+    }
+
+    func testRefinedDurationDoesNotRestartAnEndCountdown() {
+        var ctrl = AutoNextController()
+        ctrl.update(currentTime: 1435, duration: 1440, isPaused: false, eofReached: false,
+                    hasNextEpisode: true, autoPlayEnabled: true, now: 0)
+        ctrl.update(currentTime: 1438, duration: 1439.98, isPaused: false, eofReached: false,
+                    hasNextEpisode: true, autoPlayEnabled: true, now: 3)
+        XCTAssertEqual(ctrl.state, .countdown(secondsRemaining: 2))
+        ctrl.update(currentTime: 1439.98, duration: 1439.98, isPaused: true, eofReached: true,
+                    hasNextEpisode: true, autoPlayEnabled: true, now: 5)
+        XCTAssertEqual(ctrl.state, .advancing)
+    }
+
+    func testShortCreditsCanAutoSkipBeforeOfferingManualPlayNext() {
+        var ctrl = AutoNextController()
+        for time in [1430.0, 1432.0, 1440.0] {
+            let ended = time == 1440
+            ctrl.update(currentTime: time, duration: 1440, isPaused: ended, eofReached: ended,
+                        hasNextEpisode: true, autoPlayEnabled: false, creditsStart: 1432,
+                        autoSkipEnabled: true, playbackRate: 2)
+            XCTAssertEqual(ctrl.state, ended ? .offered : .idle)
+        }
+    }
+
+    func testManualOfferAndAutoplayAreIndependentOfSkipping() {
+        for autoplay in [false, true] {
+            var ctrl = AutoNextController()
+            func update(_ time: Double, _ now: Double, finished: Bool = false) {
+                ctrl.update(currentTime: time, duration: 1440, isPaused: finished, eofReached: finished,
+                            hasNextEpisode: true, autoPlayEnabled: autoplay, creditsStart: 1350, now: now)
+            }
+            update(1349, 0)
+            XCTAssertEqual(ctrl.state, .idle)
+            update(1350, 1)
+            XCTAssertEqual(ctrl.state, .offered)
+            update(1435, 86)
+            XCTAssertEqual(ctrl.state, autoplay ? .countdown(secondsRemaining: 5) : .offered)
+            update(1440, 92)
+            XCTAssertEqual(ctrl.state, autoplay ? .countdown(secondsRemaining: 1) : .offered)
+            update(1440, 93, finished: true)
+            XCTAssertEqual(ctrl.state, autoplay ? .advancing : .offered)
+        }
     }
 
     func testInflatedSubtitleDurationAutoplayAndEndReasonDiscrimination() {
@@ -199,14 +279,13 @@ final class SeikaiTests: XCTestCase {
 
     func testAnEpisodeThatEndsAfterUpNextWasDismissedIsNotAutoAdvanced() {
         var controller = AutoNextController()
-        controller.update(currentTime: 1430, duration: 1440, isPaused: false, eofReached: false,
+        controller.update(currentTime: 1435, duration: 1440, isPaused: false, eofReached: false,
                           hasNextEpisode: true, autoPlayEnabled: true)
         guard case .countdown = controller.state else { return XCTFail("Countdown should start near the end") }
 
         controller.dismiss()
         controller.update(currentTime: 1440, duration: 1440, isPaused: true, eofReached: true,
                           hasNextEpisode: true, autoPlayEnabled: true)
-        XCTAssertFalse(controller.tickCountdownSecond())
         XCTAssertEqual(controller.state, .dismissed)
     }
 
@@ -231,7 +310,6 @@ final class SeikaiTests: XCTestCase {
             tick(1430)
             tick(1432)
             XCTAssertEqual(controller.state, .idle)
-            XCTAssertFalse(controller.tickCountdownSecond())
             tick(1440)
             guard case .countdown = controller.state else { return XCTFail("Up Next should return at the real end") }
         }
@@ -672,8 +750,8 @@ final class SeikaiContractTests: XCTestCase {
         }
     }
 
-    private func playerWithReleases() throws -> AppState {
-        let app = AppState(client: client())
+    private func playerWithReleases(defaults: UserDefaults = .standard) throws -> AppState {
+        let app = AppState(client: client(), defaults: defaults)
         let show = try JSONDecoder().decode(BaseAnime.self, from: Data(#"{"id":7}"#.utf8))
         app.activeAnime = show
         app.pendingEpisode = AnimeEpisode(media: show, number: 3, title: "Episode 3")
@@ -682,6 +760,89 @@ final class SeikaiContractTests: XCTestCase {
                 #"{"id":"\#(id)","title":"Release \#(id)","kind":"torrent","provider":"Nyaa"}"#.utf8))
         }
         return app
+    }
+
+    func testManualQualityFollowsTheDeviceAcrossEpisodesWithoutPinningARelease() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = try playerWithReleases(defaults: defaults)
+        let releases = try JSONDecoder().decode([Release].self, from: Data("""
+        [{"id":"a","title":"Show [1080p]"},
+         {"id":"b","title":"Show","resolution":"720p"},
+         {"id":"c","title":"Episode 720"},
+         {"id":"d","title":"Show 720p or 1080p"}]
+        """.utf8))
+        app.availableSources = releases
+        XCTAssertEqual(releases.map(\.videoResolution), ["1080p", "720p", nil, nil])
+        RecordingProtocol.statuses.withLock { $0 = [503, 503, 503] }
+        await app.switchToSource(releases[1], manual: true)
+        await app.switchToSource(releases[0], manual: false)
+        await app.switchToSource(releases[2], manual: true)
+        let preferred = UserDefaults(suiteName: suite)?.string(forKey: "pref.videoResolution")
+        XCTAssertEqual(preferred, "720p")
+
+        let next = try JSONDecoder().decode([Release].self, from: Data("""
+        [{"id":"e","title":"Show 1080p"},
+         {"id":"f","title":"Show · 720P"},
+         {"id":"g","title":"Show","resolution":"720p"}]
+        """.utf8))
+        var attempts = ReleaseAttempts()
+        XCTAssertEqual(attempts.firstAfterLookup(in: next, preferredResolution: nil), next[0])
+        XCTAssertEqual(attempts.firstAfterLookup(in: next, preferredResolution: "480p"), next[0])
+        XCTAssertEqual(attempts.firstAfterLookup(in: next, preferredResolution: preferred), next[1])
+        let unhealthy = try JSONDecoder().decode([Release].self, from: Data("""
+        [{"id":"h","title":"Source 720p","slow":true},
+         {"id":"i","title":"Source 720p","unseeded":true}]
+        """.utf8))
+        XCTAssertEqual(attempts.firstAfterLookup(in: [next[0]] + unhealthy, preferredResolution: preferred), next[0])
+        XCTAssertEqual(attempts.alternative(to: next[1], in: next, attempt: 1), next[0])
+        attempts.recordFailure(next[1])
+        XCTAssertEqual(attempts.firstAfterLookup(in: next, preferredResolution: preferred), next[0])
+    }
+
+    func testQualityMenuKeepsEquivalentSourcesAndUsesThePlayingHeight() throws {
+        let releases = try JSONDecoder().decode([Release].self, from: Data("""
+        [{"id":"a","title":"First","resolution":"720p"},
+         {"id":"b","title":"Second","resolution":"720p"},
+         {"id":"c","title":"Playing"},
+         {"id":"d","title":"Show [1080p]"}]
+        """.utf8))
+        let choices = ReleaseQualities(sources: releases, current: releases[2], height: 720)
+        XCTAssertEqual(choices.byResolution["720p"], releases[2])
+        let menu = try XCTUnwrap(choices.menu(preferred: nil))
+        XCTAssertEqual(menu.choices.map(\.id), ["1080p", "720p"])
+        XCTAssertNil(menu.selectedID)
+        XCTAssertEqual(menu.autoDetail, "Playing 720p")
+        XCTAssertEqual(choices.menu(preferred: "720p")?.selectedID, "720p")
+        XCTAssertNil(choices.menu(preferred: "480p")?.selectedID)
+        let switched = ReleaseQualities(sources: releases, current: releases[3], height: 1080)
+        XCTAssertEqual(switched.byResolution["720p"], releases[0])
+        XCTAssertNil(ReleaseQualities(sources: [], current: releases[2], height: 0).menu(preferred: nil))
+    }
+
+    func testQualityPanelPinsThePlayingResolutionAndAutoClearsItWithoutReload() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = try playerWithReleases(defaults: defaults)
+        let sources = try JSONDecoder().decode([Release].self, from: Data("""
+        [{"id":"a","title":"First 720p"},{"id":"b","title":"Second 720p"},{"id":"c","title":"1080p"}]
+        """.utf8))
+        app.availableSources = sources
+        RecordingProtocol.statuses.withLock { $0 = [503] }
+        await app.switchToSource(sources[1], manual: true)
+        XCTAssertNil(app.selectQuality(nil))
+        XCTAssertNil(app.preferredResolution)
+        XCTAssertFalse(app.sourceRecovery.isManuallySelectedSource)
+        XCTAssertNil(app.selectQuality("720p"))
+        XCTAssertEqual(app.activeSource, sources[1])
+        XCTAssertEqual(app.preferredResolution, "720p")
+        XCTAssertEqual(app.selectQuality("1080p"), sources[2])
+        XCTAssertEqual(app.preferredResolution, "1080p")
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.count }, 1)
+        XCTAssertNil(app.selectQuality(nil))
+        XCTAssertNil(defaults.string(forKey: "pref.videoResolution"))
     }
 
     func testEngineFailureSkipsFailedOpensAndSubsequentRetryKeepsAdvancing() throws {
@@ -829,15 +990,14 @@ final class SeikaiContractTests: XCTestCase {
     }
 
     func testSkipsRequireConfirmedPlaybackAndMatchItsEffectiveDuration() throws {
-        let initial = try XCTUnwrap(SkipRequest(playback: "first", duration: 180, confirmed: true, mode: .auto))
-        XCTAssertNil(SkipRequest(playback: "first", duration: 180, confirmed: false, mode: .button))
-        XCTAssertNil(SkipRequest(playback: "first", duration: 180, confirmed: true, mode: .off))
-        XCTAssertNil(SkipRequest(playback: "first", duration: .nan, confirmed: true, mode: .auto))
-        XCTAssertNil(SkipRequest(playback: nil, duration: 180, confirmed: true, mode: .auto))
-        XCTAssertEqual(initial, SkipRequest(playback: "first", duration: 180.0001, confirmed: true, mode: .button))
-        XCTAssertNotEqual(initial, SkipRequest(playback: "second", duration: 180, confirmed: true, mode: .auto))
+        let initial = try XCTUnwrap(SkipRequest(playback: "first", duration: 180, confirmed: true))
+        XCTAssertNil(SkipRequest(playback: "first", duration: 180, confirmed: false))
+        XCTAssertNil(SkipRequest(playback: "first", duration: .nan, confirmed: true))
+        XCTAssertNil(SkipRequest(playback: nil, duration: 180, confirmed: true))
+        XCTAssertEqual(initial, SkipRequest(playback: "first", duration: 180.0001, confirmed: true))
+        XCTAssertNotEqual(initial, SkipRequest(playback: "second", duration: 180, confirmed: true))
         for corrected in [179.4, 181.3, 90] {
-            XCTAssertNotEqual(initial, SkipRequest(playback: "first", duration: corrected, confirmed: true, mode: .auto))
+            XCTAssertNotEqual(initial, SkipRequest(playback: "first", duration: corrected, confirmed: true))
         }
     }
 
@@ -858,7 +1018,10 @@ final class SeikaiContractTests: XCTestCase {
         ]}
         """
         RecordingProtocol.body.withLock { $0 = Data(json.utf8) }
-        let segments = await api.skipSegments(playback: "opaque", durationMs: 70500)
+        let marks = await api.playbackSkips(playback: "opaque", durationMs: 70500)
+        let segments = marks.segments
+        XCTAssertNil(marks.finalCredits)
+        XCTAssertEqual(segments.map(\.autoSkips), [true, true, false, false, true])
         let request = try XCTUnwrap(RecordingProtocol.requests.withLock { $0.first })
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.url, try SeikaiClient.resolve("/v1/playbacks/opaque/skips?durationMs=70500"))
@@ -869,18 +1032,45 @@ final class SeikaiContractTests: XCTestCase {
         XCTAssertEqual(Set(segments.map(\.key)).count, 5)
     }
 
+    func testFinalCreditOwnershipAndPostCreditProtection() async throws {
+        let api = client()
+        func marks(end: Int, manual: Bool = false) async -> PlaybackSkips {
+            RecordingProtocol.statuses.withLock { $0 = [200] }
+            let json = """
+            {"items":[{"kind":"opening","startMs":0,"endMs":90000},
+                      {"kind":"ending","startMs":1350000,"endMs":\(end),"manualOnly":\(manual)}]}
+            """
+            RecordingProtocol.body.withLock { $0 = Data(json.utf8) }
+            return await api.playbackSkips(playback: "active", durationMs: 1440000)
+        }
+        let final = await marks(end: 1439000)
+        XCTAssertEqual(final.finalCredits?.start, 1350)
+        XCTAssertEqual(final.playerSegments(mode: .off, autoplay: true, hasNext: true), [])
+        XCTAssertEqual(final.playerSegments(mode: .button, autoplay: false, hasNext: true).map(\.title), ["Skip Opening"])
+        XCTAssertEqual(final.playerSegments(mode: .auto, autoplay: true, hasNext: true).map(\.title), ["Skip Opening"])
+        XCTAssertEqual(final.playerSegments(mode: .auto, autoplay: false, hasNext: true).count, 2)
+        XCTAssertEqual(final.playerSegments(mode: .auto, autoplay: true, hasNext: false).count, 2)
+
+        let scene = await marks(end: 1410000)
+        XCTAssertNil(scene.finalCredits)
+        XCTAssertEqual(scene.playerSegments(mode: .auto, autoplay: true, hasNext: true).last?.end, 1410)
+        let mismatch = await marks(end: 1440000, manual: true)
+        XCTAssertNil(mismatch.finalCredits)
+        XCTAssertEqual(mismatch.segments.last?.autoSkips, false)
+    }
+
     func testMissingSkipDataDoesNotBypassRevocation() async {
         var device: String?
         let api = client { device = $0 }
         RecordingProtocol.statuses.withLock { $0 = [200, 200, URLError.timedOut.rawValue, 404, 503, 401] }
         RecordingProtocol.body.withLock { $0 = Data(#"{"items":"invalid"}"#.utf8) }
-        let malformed = await api.skipSegments(playback: "opaque", durationMs: 180000)
-        XCTAssertTrue(malformed.isEmpty)
+        let malformed = await api.playbackSkips(playback: "opaque", durationMs: 180000)
+        XCTAssertTrue(malformed.segments.isEmpty)
         RecordingProtocol.body.withLock { $0 = Data(#"{"items":[]}"#.utf8) }
         for _ in 0..<5 {
             XCTAssertNil(device)
-            let segments = await api.skipSegments(playback: "opaque", durationMs: 180000)
-            XCTAssertTrue(segments.isEmpty)
+            let marks = await api.playbackSkips(playback: "opaque", durationMs: 180000)
+            XCTAssertTrue(marks.segments.isEmpty)
         }
         XCTAssertEqual(device, "tv1")
         XCTAssertEqual(RecordingProtocol.requests.withLock { $0.count }, 6)

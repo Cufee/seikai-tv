@@ -5,7 +5,7 @@ final class LibraryRemoteTests: ReplayRemoteTestCase {
         launchHome()
         openReplaySettings()
         press(.down)
-        expectFocus("Play Next Episode Automatically")
+        expectFocus("Autoplay")
         press(.down)
         expectFocus("Openings and Endings")
         press(.down)

@@ -112,7 +112,7 @@ public final class MPVPlaybackEngine: PlaybackEngine {
     private var lastSkipSeekTarget: Double?
     private var lastNetworkErrorAt: Date?
     private var videoWidth: Int = 0
-    private var videoHeight: Int = 0
+    public private(set) var videoHeight: Int = 0
     private var containerFPS: Double = 0
     private var videoPrimaries: String = ""
     private var videoGamma: String = ""

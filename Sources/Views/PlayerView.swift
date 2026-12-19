@@ -165,7 +165,9 @@ final class SeikaiPlayerSession: PlayerSession {
             title: app.episodeTitles.label(for: next),
             shortLabel: "E\(next.episodeNumber)",
             artwork: TVArtwork(url: next.thumbnailURL,
-                               tintHex: anime?.coverImage?.color, isStill: next.thumbnailURL != nil)
+                               tintHex: anime?.coverImage?.color, isStill: next.thumbnailURL != nil),
+            backHint: app.skipMode == .auto && app.autoPlayNextEnabled && app.finalCreditsStart != nil && !engine.eofReached
+                ? "Back to watch credits" : "Back to dismiss"
         )
     }
 
@@ -175,12 +177,14 @@ final class SeikaiPlayerSession: PlayerSession {
 
     var autoNextPhase: PlayerAutoNextPhase {
         switch app.autoNext.state {
-        case .idle: .idle
+        case .idle, .offered: .idle
         case .countdown(let seconds): .countdown(secondsRemaining: seconds)
         case .dismissed: .dismissed
         case .advancing: .advancing
         }
     }
+
+    var upNextOffered: Bool? { app.autoNext.state == .offered || engine.eofReached }
 
     /// The player counts episodes that started by themselves and asks at the Up Next countdown.
     var stillWatchingAfter: Int? { app.stillWatchingLimit > 0 ? app.stillWatchingLimit : nil }
@@ -198,6 +202,17 @@ final class SeikaiPlayerSession: PlayerSession {
         }
     }
     var skipSegments: [PlayerSkipSegment] { app.skipSegments }
+
+    var quality: PlayerQuality? { app.releaseQualities.menu(preferred: app.preferredResolution) }
+
+    func selectQuality(id: String?) {
+        guard let item = playingItemID, let source = app.selectQuality(id) else { return }
+        controls?.finishPanelChoice()
+        Task {
+            guard playingItemID == item else { return }
+            await app.switchToSource(source, manual: true)
+        }
+    }
 
     var channelChangesEpisode: Bool { app.channelChangesEpisode }
     var colorKeysEnabled: Bool { app.colorKeysEnabled }

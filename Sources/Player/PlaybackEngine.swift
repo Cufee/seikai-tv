@@ -24,6 +24,7 @@ public protocol PlaybackEngine: PlayerEngine {
     /// True while the engine is actively executing a seek.
     var isSeeking: Bool { get }
     var videoDimensions: String? { get }
+    var videoHeight: Int { get }
     var streamDetails: [String] { get }
     var lastError: String? { get }
     var rate: Float { get }
@@ -52,6 +53,7 @@ public extension PlaybackEngine {
     var positionConfirmed: Bool { ttffMs != nil }
     var confirmedTime: Double? { positionConfirmed ? currentTime : nil }
     var isSeeking: Bool { false }
+    var videoHeight: Int { 0 }
     var streamDetails: [String] { [videoDimensions].compactMap { $0 } }
     /// True from `load` until the first frame of that video is on screen.
     var isAwaitingFirstFrame: Bool {
