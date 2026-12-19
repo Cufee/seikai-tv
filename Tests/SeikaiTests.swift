@@ -428,6 +428,31 @@ final class SeikaiTests: XCTestCase {
         XCTAssertEqual(tick(138, bytes: 0, alternative: false), .surfaceManualSourcePicker)
     }
 
+    func testResumeSeekStillUsesOpeningRecoveryBeforeFirstFrame() {
+        var ctrl = StallRecoveryController()
+        func tick(_ time: Double, _ bytes: UInt64?, alternative: Bool = true) -> StallRecoveryController.Action {
+            ctrl.evaluate(now: time, status: bytes == nil ? .buffering : .loading,
+                          isPaused: false, isScrubbing: false, isSeeking: true, eofReached: false,
+                          bufferingPercent: nil, supportsSourceSwitching: true,
+                          openingBytes: bytes, hasAlternative: alternative)
+        }
+        XCTAssertEqual(tick(0, 0), .none)
+        XCTAssertEqual(tick(7, 65536), .none)
+        XCTAssertEqual(tick(14, 65536), .none)
+        XCTAssertEqual(tick(15, 65536), .switchToAlternativeSource)
+        ctrl.finishRecoveryAttempt()
+        XCTAssertEqual(tick(16, 0), .none)
+        XCTAssertEqual(tick(34, 0), .surfaceManualSourcePicker)
+        ctrl.recordManualSelection()
+        XCTAssertEqual(tick(40, 0), .none)
+        XCTAssertEqual(tick(48, 0), .none)
+        XCTAssertEqual(tick(58, 0), .surfaceManualSourcePicker)
+        ctrl = StallRecoveryController()
+        XCTAssertEqual(tick(60, nil), .none)
+        XCTAssertEqual(tick(68, nil), .none)
+        XCTAssertEqual(tick(78, nil), .retryCurrentSource)
+    }
+
     func testRemoteInputRouterChangeSourcePromptAndBackSafety() {
         XCTAssertEqual(RemoteInputRouter.route(command: .select, mode: .loading, changeSourcePromptActive: false), .none)
         XCTAssertEqual(RemoteInputRouter.route(command: .select, mode: .loading, changeSourcePromptActive: true), .openSourcesPanel)
@@ -728,9 +753,54 @@ final class SeikaiContractTests: XCTestCase {
         await app.switchToSource(app.availableSources[0], manual: false)
         await app.retryLastPlay()
         let requests = RecordingProtocol.requests.withLock { $0 }
-        XCTAssertEqual(requests.map(\.httpMethod), ["POST", "GET", "POST"])
+        XCTAssertEqual(requests.map(\.httpMethod), ["POST", "POST", "POST"])
+        XCTAssertEqual(requests.map { $0.url?.path }, ["/v1/playbacks", "/v1/episodes/7:3/sources", "/v1/playbacks"])
         XCTAssertEqual(app.activeSource?.id, "2")
         XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "X-Seikai-Alternate") == nil })
+    }
+
+    func testPlayCanVerifyReleaseMetadataAcrossOneBusyResponse() async throws {
+        let api = client()
+        RecordingProtocol.statuses.withLock { $0 = [503, 200] }
+        RecordingProtocol.headers.withLock { $0 = ["Retry-After": "1"] }
+        RecordingProtocol.body.withLock { $0 = Data(#"{"items":[{"id":"2","title":"Archive"}]}"#.utf8) }
+        let sources = try await api.releases("7:3", forPlayback: true)
+        XCTAssertEqual(sources.map(\.id), ["2"])
+        let requests = RecordingProtocol.requests.withLock { $0 }
+        XCTAssertEqual(requests.count, 2)
+        for request in requests {
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.url?.path, "/v1/episodes/7:3/sources")
+            let intent = try JSONDecoder().decode([String: Bool].self, from: XCTUnwrap(request.httpBody))
+            XCTAssertEqual(intent, ["play": true])
+        }
+    }
+
+    func testPlayUsesListingOnlyOnOlderServer() async throws {
+        let api = client()
+        RecordingProtocol.statuses.withLock { $0 = [405, 200, 404, 200, 404, 404] }
+        RecordingProtocol.body.withLock { $0 = Data(#"{"items":[]}"#.utf8) }
+        for _ in 0..<2 {
+            let sources = try await api.releases("7:3", forPlayback: true)
+            XCTAssertTrue(sources.isEmpty)
+        }
+        do {
+            _ = try await api.releases("7:3", forPlayback: true)
+            XCTFail("A missing episode must remain unavailable")
+        } catch SeikaiClientError.httpError(404, _) {}
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.map(\.httpMethod) },
+                       ["POST", "GET", "POST", "GET", "POST", "GET"])
+    }
+
+    func testCurrentServerMissingEpisodeDoesNotFallBackToListing() async throws {
+        let api = client()
+        RecordingProtocol.statuses.withLock { $0 = [404] }
+        RecordingProtocol.headers.withLock { $0 = ["Content-Type": "application/json; charset=utf-8"] }
+        do {
+            _ = try await api.releases("7:3", forPlayback: true)
+            XCTFail("Expected episode error")
+        } catch SeikaiClientError.httpError(404, _) {}
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.map(\.httpMethod) }, ["POST"])
     }
 
     func testSourceReadRetriesOneShortServerHintAndStopsOnEmpty() async throws {

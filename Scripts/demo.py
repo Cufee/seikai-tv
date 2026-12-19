@@ -203,7 +203,9 @@ def api(method, path, query, body):
             library.move_to_end(key, last=False)
             return 204
 
-    if method == "GET" and key == "sources" and route.startswith("/v1/episodes/"):
+    if method in {"GET", "POST"} and key == "sources" and route.startswith("/v1/episodes/"):
+        if method == "POST" and (not isinstance(body, dict) or set(body) != {"play"} or body["play"] is not True):
+            return 400
         episode = route.removeprefix("/v1/episodes/")
         if episode in PLAYABLE:
             return dict(items=[dict(id=s, kind="local", title=f"Skyways · {s}") for s in SIZES], playbackConfigured=True)

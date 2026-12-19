@@ -194,9 +194,17 @@ public final class SeikaiClient: Sendable {
         try await post("/v1/pairings/\(pairing.id)/exchange", ["secret": pairing.secret])
     }
 
-    func releases(_ episode: String) async throws -> [Release] {
+    func releases(_ episode: String, forPlayback: Bool = false) async throws -> [Release] {
         struct Sources: Decodable, Sendable { let items: [Release]; let playbackConfigured: Bool? }
-        let sources: Sources = try await get("/v1/episodes/\(episode)/sources")
+        let path = "/v1/episodes/\(episode)/sources"
+        let sources: Sources
+        if forPlayback {
+            let body = try JSONEncoder().encode(["play": true])
+            let (data, _) = try await request(Self.resolve(path), method: "POST", body: body)
+            sources = try JSONDecoder().decode(Sources.self, from: data)
+        } else {
+            sources = try await get(path)
+        }
         guard sources.playbackConfigured != false else {
             throw SeikaiClientError.unavailable("Playback isn’t set up on this server yet.")
         }
@@ -301,13 +309,19 @@ public final class SeikaiClient: Sendable {
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         let code = http.statusCode
         if code == 401, let grant { await revoked(grant.deviceId) }
-        // A guide or another lookup can be about to populate the shared cache.
-        // Only repeat a read with an explicit short wait, never a playback POST.
-        if code == 503, retrySourceLookup, method == "GET", url.path.hasPrefix("/v1/episodes/"),
-           url.path.hasSuffix("/sources"), let value = http.value(forHTTPHeaderField: "Retry-After"),
-           let delay = Int(value), (1...5).contains(delay) {
-            try await Task.sleep(for: .seconds(delay))
-            return try await self.request(url, retrySourceLookup: false)
+        if url.path.hasPrefix("/v1/episodes/"), url.path.hasSuffix("/sources") {
+            // Old servers may answer the unknown route with a plain 404.
+            // A JSON 404 identifies a missing episode on a current server.
+            if method == "POST", code == 405 || (code == 404 && http.mimeType != "application/json") {
+                return try await self.request(url, retrySourceLookup: retrySourceLookup)
+            }
+            // Discovery is safe to repeat on a short server hint. Keep the
+            // same intent and never repeat session creation.
+            if code == 503, retrySourceLookup, let value = http.value(forHTTPHeaderField: "Retry-After"),
+               let delay = Int(value), (1...5).contains(delay) {
+                try await Task.sleep(for: .seconds(delay))
+                return try await self.request(url, method: method, body: body, retrySourceLookup: false)
+            }
         }
         if code == 422, url.path == "/v1/playbacks" {
             throw SeikaiClientError.httpError(code, "This release doesn’t match the episode. Choose another source.")

@@ -640,7 +640,7 @@ public final class AppState {
     private func findAndOpen(position: Double?) async {
         let generation = playGeneration
         streamActivity = .findingRelease
-        await loadSourcesForCurrentEpisode()
+        await loadSourcesForCurrentEpisode(forPlayback: true)
         guard generation == playGeneration else { return }
         guard let source = releaseAttempts.firstAfterLookup(in: availableSources) else {
             playerPresentationError = sourcesError ?? "No releases found for this episode."
@@ -651,13 +651,15 @@ public final class AppState {
         await open(source, position: position)
     }
 
-    public func loadSourcesForCurrentEpisode() async {
+    public func loadSourcesForCurrentEpisode(forPlayback: Bool = false) async {
         guard !isLoadingSources, let anime = activeAnime, let episode = pendingEpisode else { return }
         let generation = playGeneration
         isLoadingSources = true
         sourcesError = nil
         do {
-            let lookup = Task { [client] in try await client.releases("\(anime.id):\(episode.episodeNumber)") }
+            let lookup = Task { [client] in
+                try await client.releases("\(anime.id):\(episode.episodeNumber)", forPlayback: forPlayback)
+            }
             sourceLookup = lookup
             let items = try await lookup.value
             guard generation == playGeneration else { return }

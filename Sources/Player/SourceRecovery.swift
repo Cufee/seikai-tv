@@ -124,7 +124,10 @@ public struct StallRecoveryController: Sendable {
             stalledSince = now
             return .none
         }
-        if opening && !isSeeking {
+        // MPV also reports a seek while opening at a saved position.
+        // Until the first frame, retrying that same file is still a failed
+        // start. Interactive scrubbing is excluded above.
+        if opening {
             if now - start >= 8, hasAlternative, tryAlternative() { return .switchToAlternativeSource }
             guard now - start >= 18 else { return .none }
             isExhausted = true
