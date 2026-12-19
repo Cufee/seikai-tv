@@ -373,6 +373,12 @@ public final class DiscoveryCatalog {
             let page = try await client.browse(kind.request(in: season))
             guard !Task.isCancelled else { return }
             pending.remove(kind)
+            // A stale empty shelf can still be refreshing in the background.
+            // Keep the previous shelf and use the existing bounded retry schedule.
+            if page.items.isEmpty, page.freshness?.stale == true {
+                failures[kind] = "This shelf is still refreshing."
+                return
+            }
             failures[kind] = nil
             loaded[kind] = page.items.isEmpty ? nil : DiscoverShelf(
                 id: kind, title: kind.title(in: season), items: page.items, season: season, freshness: page.freshness
@@ -414,6 +420,10 @@ public final class DiscoveryCatalog {
             let request = BrowseRequest(sort: .popular, season: season)
             let page = try await client.browse(request)
             guard account == accountGeneration, !Task.isCancelled else { return }
+            if page.items.isEmpty, page.freshness?.stale == true {
+                archiveFailure[season] = "This season is still refreshing."
+                return
+            }
             archive[season] = page.items
             archiveFreshness[season] = page.freshness
             archiveFailure[season] = nil

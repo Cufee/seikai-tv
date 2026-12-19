@@ -34,6 +34,8 @@ public protocol PlaybackEngine: PlayerEngine {
     func warmup()
     func setRate(_ rate: Float)
     func load(url: URL, headers: [String: String], startTime: Double)
+    func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?)
+    var receivedBytes: UInt64? { get }
     /// While Seikai is in the background nothing may start sound: loads and retries start paused and
     /// Play does nothing.
     func setBackgrounded(_ backgrounded: Bool)
@@ -41,6 +43,10 @@ public protocol PlaybackEngine: PlayerEngine {
 }
 
 public extension PlaybackEngine {
+    func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?) {
+        load(url: url, headers: headers, startTime: startTime)
+    }
+    var receivedBytes: UInt64? { nil }
     func setBackgrounded(_ backgrounded: Bool) {}
     func warmup() {}
     var positionConfirmed: Bool { ttffMs != nil }

@@ -204,6 +204,9 @@ struct DiscoverView: View {
         }
         .task(id: InspectionKey(spot: focus, category: category, firstShow: firstShow?.anime.id)) {
             RemoteFocusTrace.note("discover focus=\(focus.map { "\($0.row)/\($0.anime)" } ?? "nil") bar=\(barFocus.map { "\($0)" } ?? "nil")")
+            // Inspection also requests neighboring banners. Skip transient focus stops.
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
             // On the bar, the header previews the category's first show.
             guard let next = focus.flatMap(inspection(at:)) ?? (barFocus != nil || retryFocused ? firstShow : nil) else {
                 // A category with no rows has nothing to describe; the last category's show must not stay.
@@ -211,8 +214,6 @@ struct DiscoverView: View {
                 return
             }
             guard next != inspected else { return }
-            try? await Task.sleep(for: .milliseconds(100))
-            guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.25)) { inspected = next }
         }
         .onChange(of: retryFocused) { _, focused in

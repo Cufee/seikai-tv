@@ -3,14 +3,67 @@ import XCTest
 @testable import Seikai
 
 final class MediaRangeReaderTests: XCTestCase {
-    private func reader(_ scenario: String) throws -> MediaRangeReader {
+    private func reader(_ scenario: String, length: Int64? = nil, etag: String? = nil) throws -> MediaRangeReader {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MediaProtocol.self]
         return try XCTUnwrap(MediaRangeReader(
             url: URL(string: "https://media.invalid/\(scenario)?opaque=abc%2Fdef")!,
             headers: ["Authorization": "Bearer fixture", "X-Extra": "supplied"],
+            length: length, etag: etag,
             configuration: config, onFailure: { _ in }
         ))
+    }
+
+    func testStartMetadataSkipsHeadButChecksTheFirstRange() throws {
+        for scenario in ["pinned", "pinnedChanged", "pinnedReplacement"] {
+            let reader = try reader(scenario, length: 8, etag: "\"original\"")
+            defer { reader.cancel() }
+            XCTAssertEqual(reader.size(), 8)
+            XCTAssertEqual(reader.receivedBytes, 0)
+            var bytes = [UInt8](repeating: 0, count: 8)
+            let count = bytes.withUnsafeMutableBytes { reader.read(into: $0) }
+            if scenario == "pinned" {
+                XCTAssertEqual(count, 3)
+                XCTAssertEqual(reader.receivedBytes, 3)
+                XCTAssertEqual(bytes.prefix(3), ArraySlice("abc".utf8))
+            } else {
+                XCTAssertEqual(count, -1)
+                XCTAssertEqual(reader.receivedBytes, 0)
+                XCTAssertEqual(reader.failure, .interrupted)
+            }
+        }
+    }
+
+    func testUnusableStartMetadataStillNeedsHead() throws {
+        for (length, tag) in [(0, "\"original\""), (8, "W/\"weak\""), (8, "\"line\nbreak\""), (8, "unquoted")] {
+            let reader = try reader("revoked", length: Int64(length), etag: tag)
+            defer { reader.cancel() }
+            XCTAssertEqual(reader.size(), -1)
+            XCTAssertEqual(reader.failure, .unauthorized)
+        }
+    }
+
+    func testSequentialRangesGrowButSeekStartsSmallAndShortReadsKeepTheirBudget() throws {
+        let unit = 1 << 20
+        let reader = try reader("pinnedRun", length: Int64(10 * unit), etag: "\"original\"")
+        defer { reader.cancel() }
+        var bytes = [UInt8](repeating: 0, count: 64 << 10)
+        // The server cuts each response at one MiB, including the four-MiB
+        // window. Suffix retries still use that same exclusive end.
+        for index in [0, 1, 2, 3, 4, 5, 6, 8] {
+            if index == 8 { XCTAssertEqual(reader.seek(to: Int64(8 * unit)), Int64(8 * unit)) }
+            var consumed = 0
+            while consumed < unit {
+                let read = bytes.withUnsafeMutableBytes { reader.read(into: $0) }
+                guard read > 0 else { return XCTFail("Stopped in MiB \(index)") }
+                XCTAssertEqual(bytes[0], UInt8(index))
+                XCTAssertEqual(bytes[Int(read) - 1], UInt8(index))
+                consumed += Int(read)
+            }
+            XCTAssertEqual(consumed, unit)
+        }
+        XCTAssertEqual(reader.receivedBytes, UInt64(8 * unit))
+        XCTAssertNil(reader.failure)
     }
 
     func testInterruptedReadResumesAtFirstMissingByteThenSeeks() throws {
@@ -103,6 +156,7 @@ private final class MediaProtocol: URLProtocol, @unchecked Sendable {
         var status = 200
         var body = ""
         if request.httpMethod == "HEAD" {
+            XCTAssertFalse(scenario.hasPrefix("pinned"))
             XCTAssertNil(request.value(forHTTPHeaderField: "Range"))
             if scenario == "weak" { fields["ETag"] = "W/\"original\"" }
             if scenario == "revoked" { status = 401 }
@@ -110,10 +164,31 @@ private final class MediaProtocol: URLProtocol, @unchecked Sendable {
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.value(forHTTPHeaderField: "If-Range"), "\"original\"")
             status = 206
+            if scenario == "pinnedRun" {
+                let unit = 1 << 20
+                let bounds = [0: 1, 1: 3, 2: 3, 3: 7, 4: 7, 5: 7, 6: 7, 8: 9]
+                let range = request.value(forHTTPHeaderField: "Range")
+                guard let (start, end) = bounds.first(where: {
+                    range == "bytes=\($0.key * unit)-\($0.value * unit - 1)"
+                }) else {
+                    XCTFail("Unexpected sequential range")
+                    client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    return
+                }
+                fields["Content-Length"] = String((end - start) * unit)
+                fields["Content-Range"] = "bytes \(start * unit)-\(end * unit - 1)/\(10 * unit)"
+                let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: fields)!
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(repeating: UInt8(start), count: unit))
+                client?.urlProtocolDidFinishLoading(self)
+                return
+            }
             switch request.value(forHTTPHeaderField: "Range") {
             case "bytes=0-7":
                 if scenario == "stall" { Self.stalled.signal(); return }
                 fields["Content-Range"] = "bytes 0-7/8"
+                if scenario == "pinnedChanged" { fields["ETag"] = "\"new\"" }
+                if scenario == "pinnedReplacement" { status = 200 }
                 body = "abc" // short body: only 3 of the promised 8 bytes arrive
             case "bytes=3-7":
                 fields["Content-Length"] = "5"

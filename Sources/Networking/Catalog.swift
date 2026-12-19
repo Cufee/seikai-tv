@@ -6,8 +6,8 @@ extension SeikaiClient {
         return try LibrarySnapshot(home: home, artwork: artwork)
     }
 
-    public func show(_ id: Int) async throws -> (AnimeEntry, [AnimeEpisode]) {
-        let detail: CatalogDetail = try await get("/v1/shows/\(id)")
+    public func show(_ id: Int, waitForDetails: Bool = false) async throws -> (AnimeEntry, [AnimeEpisode]) {
+        let detail: CatalogDetail = try await get("/v1/shows/\(id)", waitForDetails: waitForDetails)
         return try detail.entry(for: id, artwork: artwork)
     }
 
@@ -49,9 +49,12 @@ public struct CatalogFreshness: Equatable, Sendable {
     public let stale: Bool
     public let asOf: Date?
 
-    init?(stale: Bool?, asOf: String?) {
+    let detailsPending: Bool
+
+    init?(stale: Bool?, asOf: String?, detailsPending: Bool? = nil) {
         guard let stale else { return nil }
         self.stale = stale
+        self.detailsPending = stale && detailsPending == true
         self.asOf = asOf.flatMap { timestamp in
             (try? Date(timestamp, strategy: .iso8601.time(includingFractionalSeconds: true)))
                 ?? (try? Date(timestamp, strategy: .iso8601))
@@ -170,9 +173,17 @@ struct CatalogShow: Decodable, Sendable {
 }
 
 struct EpisodeTitles: Decodable, Sendable {
-    private let titles: [String: String]
+    private var titles: [String: String]
+    let retryAfter: Int?
 
-    init() { titles = [:] }
+    init() {
+        titles = [:]
+        retryAfter = nil
+    }
+
+    mutating func merge(_ response: Self) {
+        titles.merge(response.titles) { _, updated in updated }
+    }
 
     func label(for episode: AnimeEpisode) -> String {
         guard episode.resolvedTitle == nil, let id = episode.baseAnime?.id,
@@ -193,7 +204,8 @@ struct CatalogDetail: Decodable, Sendable {
     let episodes: [Episode]
     let stale: Bool?
     let asOf: String?
-    var freshness: CatalogFreshness? { CatalogFreshness(stale: stale, asOf: asOf) }
+    let detailsPending: Bool?
+    var freshness: CatalogFreshness? { CatalogFreshness(stale: stale, asOf: asOf, detailsPending: detailsPending) }
 
     func entry(for id: Int, artwork: (String?) -> URL?) throws -> (AnimeEntry, [AnimeEpisode]) {
         let media = try show.media(artwork: artwork, episodeCount: episodes.count)

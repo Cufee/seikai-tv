@@ -196,7 +196,13 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         pendingSeek = nil
     }
 
+    public var receivedBytes: UInt64? { mediaStream.reader?.receivedBytes }
+
     public func load(url: URL, headers: [String: String] = [:], startTime: Double = 0) {
+        load(url: url, headers: headers, startTime: startTime, length: nil, etag: nil)
+    }
+
+    public func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?) {
         resetConfirmation()
         ensureInitialized()
         guard let mpv else {
@@ -244,7 +250,7 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         if headers.isEmpty {
             source = url.absoluteString
         } else {
-            guard mediaStreamRegistered, let reader = MediaRangeReader(url: url, headers: headers, onFailure: { [weak self] reader in
+            guard mediaStreamRegistered, let reader = MediaRangeReader(url: url, headers: headers, length: length, etag: etag, onFailure: { [weak self] reader in
                 guard let self, self.isActivePlayback, self.mediaStream.reader === reader else { return }
                 self.failMediaStream()
             }) else {

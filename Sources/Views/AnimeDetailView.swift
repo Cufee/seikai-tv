@@ -118,6 +118,16 @@ struct AnimeDetailView: View {
                 focus = .episode(target.episodeNumber)
             }
         }
+
+        // Only the visible show follows a preview. Keep the existing focus and page.
+        if loadedEntry.freshness?.detailsPending == true,
+           let (freshEntry, freshEpisodes) = await appState.completePreview(for: anime.id),
+           !Task.isCancelled, !appState.isPlayerPresented {
+            entry = freshEntry
+            episodes = freshEpisodes
+            if !ranges.indices.contains(selectedRange) { selectedRange = max(0, ranges.count - 1) }
+            if !freshEpisodes.isEmpty { appState.loadEpisodeTitles(for: anime.id) }
+        }
     }
 
     // MARK: Header
@@ -265,6 +275,8 @@ struct AnimeDetailView: View {
                 progress: fraction,
                 isWatched: isWatched
             )
+            // Restart early thumbnail misses without replacing the focused button.
+            .id(entry?.freshness?.detailsPending == true)
         }
         .tvButtonStyle(.borderless)
         .tvFocused($focus, equals: .episode(episode.episodeNumber))

@@ -119,6 +119,8 @@ public final class AppState {
     /// doesn't start while the viewer is choosing one in the Episodes row.
     public var isAutoNextHeld = false
     private var playGeneration = 0
+    private var playStarted: TimeInterval?
+    private var preparingMs = 0
     private var lastAdvanceStartedAt: Date?
     private var startsFromBeginning = false
     private var pendingResume: Double?
@@ -279,6 +281,7 @@ public final class AppState {
 
     public func handleScenePhase(_ phase: ScenePhase) {
         if phase == .background {
+            playStarted = nil
             backgrounded = true
             grantCheck?.cancel()
             discovery.pause()
@@ -438,6 +441,15 @@ public final class AppState {
         }
     }
 
+    /// The initial snapshot stays playable while the catalog finishes this show.
+    func completePreview(for id: Int) async -> (AnimeEntry, [AnimeEpisode])? {
+        let client = client
+        guard !Task.isCancelled,
+              let detail = try? await client.show(id, waitForDetails: true),
+              !Task.isCancelled, client === self.client, detail.0.freshness?.stale == false else { return nil }
+        return detail
+    }
+
     private func clearEpisodeTitles() {
         guard let titleLookup else { return }
         titleLookup.task.cancel()
@@ -450,9 +462,16 @@ public final class AppState {
         guard isConnected, titleLookup?.show != show else { return }
         clearEpisodeTitles()
         titleLookup = (show, Task { [weak self, client] in
-            let titles = await client.episodeTitles(show)
-            guard !Task.isCancelled, self?.client === client else { return }
-            self?.episodeTitles = titles
+            var titles = EpisodeTitles()
+            for attempt in 0..<3 {
+                let response = await client.episodeTitles(show)
+                guard !Task.isCancelled, self?.client === client else { return }
+                // A partial guide may already contain useful names for this show.
+                titles.merge(response)
+                self?.episodeTitles = titles
+                guard attempt < 2, let delay = response.retryAfter, (1...60).contains(delay) else { return }
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            }
         })
     }
 
@@ -577,6 +596,7 @@ public final class AppState {
     public func play(anime: BaseAnime, episode: AnimeEpisode? = nil, queue: [AnimeEpisode]? = nil,
                      fromBeginning: Bool = false) async {
         guard isConnected, !isStartingStream else { return }
+        playStarted = ProcessInfo.processInfo.systemUptime
         playGeneration += 1
         let generation = playGeneration
         isStartingStream = true
@@ -608,6 +628,7 @@ public final class AppState {
             episodes: activeEpisodeQueue, anime: activeAnime)?.episodeNumber
         guard let selected = activeEpisodeQueue.first(where: { $0.episodeNumber == target }), hasAired(selected) else {
             playerPresentationError = detailError ?? "This episode isn’t available yet."
+            reportPlay()
             isStartingStream = false
             return
         }
@@ -623,6 +644,7 @@ public final class AppState {
         guard generation == playGeneration else { return }
         guard let source = releaseAttempts.firstAfterLookup(in: availableSources) else {
             playerPresentationError = sourcesError ?? "No releases found for this episode."
+            reportPlay()
             isStartingStream = false
             return
         }
@@ -660,7 +682,10 @@ public final class AppState {
         isLoadingSources = false
         playerPresentationError = nil
         finishPlayback()
-        if manual { sourceRecovery.recordManualSelection() }
+        if manual {
+            playStarted = nil
+            sourceRecovery.recordManualSelection()
+        }
         await open(source, position: position)
     }
 
@@ -706,7 +731,11 @@ public final class AppState {
             activeItem = item
             isStartingStream = false
             engine.setRate(playbackRate)
-            engine.load(url: item.url, headers: item.headers, startTime: item.resumeTime)
+            if let playStarted {
+                preparingMs = Int((ProcessInfo.processInfo.systemUptime - playStarted) * 1000)
+            }
+            engine.load(url: item.url, headers: item.headers, startTime: item.resumeTime,
+                        length: playback.length, etag: playback.etag)
             startPlaybackMonitor()
         } catch {
             guard generation == playGeneration else { return }
@@ -725,6 +754,7 @@ public final class AppState {
             }
             isStartingStream = false
             playerPresentationError = SeikaiClientError.viewerMessage(for: error, host: client.host)
+            reportPlay()
         }
     }
 
@@ -793,6 +823,7 @@ public final class AppState {
     }
 
     public func closePlayer() {
+        playStarted = nil
         pendingResume = nil
         releaseAttempts = ReleaseAttempts()
         playGeneration += 1
@@ -821,6 +852,16 @@ public final class AppState {
         }
     }
 
+    /// Keep the original Play clock through automatic fallback. The engine
+    /// supplies its restart time independently of the monitor's polling interval.
+    private func reportPlay(firstFrame: Int? = nil) {
+        guard let started = playStarted else { return }
+        playStarted = nil
+        let elapsed = firstFrame.map { preparingMs + $0 } ?? Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+        let resumed = (activeItem?.resumeTime ?? 0) > 0
+        Task { [client] in await client.reportStartup(elapsed: elapsed, media: firstFrame, resumed: resumed) }
+    }
+
     private func startPlaybackMonitor() {
         monitorTask?.cancel()
         let generation = playGeneration
@@ -832,6 +873,7 @@ public final class AppState {
                 let engine = self.engine
                 if let ttff = engine.ttffMs, self.metrics.startupTTFFMs == nil {
                     self.metrics.startupTTFFMs = ttff
+                    self.reportPlay(firstFrame: ttff)
                     if let started = self.lastAdvanceStartedAt {
                         self.metrics.lastNextTransitionMs = Int(Date().timeIntervalSince(started) * 1000)
                         self.lastAdvanceStartedAt = nil
@@ -865,13 +907,17 @@ public final class AppState {
                     action = self.sourceRecovery.evaluate(now: now, status: engine.status,
                         isPaused: engine.isPaused, isScrubbing: self.isUserScrubbing, isSeeking: engine.isSeeking,
                         eofReached: engine.eofReached, bufferingPercent: engine.bufferingPercent,
-                        supportsSourceSwitching: !self.isSourcePickerOpen)
+                        supportsSourceSwitching: !self.isSourcePickerOpen,
+                        openingBytes: engine.isAwaitingFirstFrame ? engine.receivedBytes : nil,
+                        hasAlternative: engine.isAwaitingFirstFrame &&
+                            self.releaseAttempts.untried(in: self.availableSources, excluding: self.activeSource) != nil)
                 }
                 if action != .none {
                     let replacement: Release?
                     switch action {
                     case .retryCurrentSource: replacement = self.activeSource
-                    case .switchToAlternativeSource: replacement = self.availableSources.first { !self.isCurrentSource($0) }
+                    case .switchToAlternativeSource:
+                        replacement = self.releaseAttempts.replaceFailedStream(self.activeSource, in: self.availableSources)
                     default: replacement = nil
                     }
                     if let replacement {
@@ -883,6 +929,7 @@ public final class AppState {
                         return
                     }
                     self.sourceRecovery.finishRecoveryAttempt(exhausted: true)
+                    self.reportPlay()
                     if case .failed = engine.status { return }
                 }
                 let previous = self.autoNext.state

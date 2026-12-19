@@ -21,6 +21,11 @@ struct ReleaseAttempts {
         failed.insert(source.id)
     }
 
+    mutating func replaceFailedStream(_ current: Release?, in sources: [Release]) -> Release? {
+        if let current { recordFailure(current) }
+        return untried(in: sources)
+    }
+
     /// At most three distinct opens per Play or Retry. The final one keeps its full timeout.
     func alternative(to source: Release, in sources: [Release], attempt: Int) -> Release? {
         guard attempt < 3 else { return nil }
@@ -45,6 +50,7 @@ public struct StallRecoveryController: Sendable {
     private var isRecovering = false
     private var stalledSince: TimeInterval?
     private var lastBufferingPercent: Int?
+    private var openingBytes: UInt64?
     private var wasSeeking = false
 
     public mutating func recordManualSelection() {
@@ -56,6 +62,7 @@ public struct StallRecoveryController: Sendable {
         isRecovering = false
         stalledSince = nil
         lastBufferingPercent = nil
+        openingBytes = nil
         if exhausted { isExhausted = true }
     }
 
@@ -77,15 +84,32 @@ public struct StallRecoveryController: Sendable {
         isSeeking: Bool,
         eofReached: Bool,
         bufferingPercent: Int?,
-        supportsSourceSwitching: Bool
+        supportsSourceSwitching: Bool,
+        openingBytes: UInt64? = nil,
+        hasAlternative: Bool = false
     ) -> Action {
         guard !isRecovering, !isExhausted else { return .none }
         let newSeek = isSeeking && !wasSeeking
         wasSeeking = isSeeking
-        guard supportsSourceSwitching, !isPaused, !isScrubbing, !eofReached, status == .buffering || isSeeking else {
+        let opening = openingBytes != nil && (status == .loading || status == .buffering)
+        guard supportsSourceSwitching, !isPaused, !isScrubbing, !eofReached, opening || status == .buffering || isSeeking else {
             stalledSince = nil
             lastBufferingPercent = nil
+            self.openingBytes = nil
             return .none
+        }
+
+        // A session can open without producing a frame. During that phase
+        // mpv may have no cache percentage at all. Give a progressing range
+        // time to finish, even across a large block of MKV attachments.
+        if opening {
+            if self.openingBytes != openingBytes {
+                self.openingBytes = openingBytes
+                stalledSince = now
+            }
+        } else if self.openingBytes != nil {
+            self.openingBytes = nil
+            stalledSince = now
         }
 
         // A fresh seek or a rising mpv cache gets a full grace period.
@@ -99,6 +123,12 @@ public struct StallRecoveryController: Sendable {
         guard let start = stalledSince else {
             stalledSince = now
             return .none
+        }
+        if opening && !isSeeking {
+            if now - start >= 8, hasAlternative, tryAlternative() { return .switchToAlternativeSource }
+            guard now - start >= 18 else { return .none }
+            isExhausted = true
+            return .surfaceManualSourcePicker
         }
         guard now - start >= 18 else { return .none }
 

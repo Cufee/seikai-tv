@@ -16,10 +16,15 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
     private var etag: String?
     private var offset: Int64 = 0
     private var end: Int64 = 0 // exclusive end of the current bounded request
+    private static let probe: Int64 = 1 << 20
+    private var nextRange = probe
+    private var retryBase: Int64 = 0
     private var buffer = Data()
     private var attempts = 0
+    private var transferred: UInt64 = 0
 
-    init?(url: URL, headers: [String: String], configuration: URLSessionConfiguration = .ephemeral,
+    init?(url: URL, headers: [String: String], length: Int64? = nil, etag: String? = nil,
+          configuration: URLSessionConfiguration = .ephemeral,
           onFailure: @escaping @MainActor @Sendable (MediaRangeReader) -> Void) {
         // The caller resolves the opaque URL against its trusted origin. Never give
         // credentials to file handlers, cleartext remote hosts or ambient sessions.
@@ -40,6 +45,12 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
         request.setValue(nil, forHTTPHeaderField: "If-Range")
         self.request = request
         self.onFailure = onFailure
+        // The authenticated start response pins the very same representation
+        // as HEAD. Each GET still requires an exact ETag and Content-Range.
+        if let length, length > 0, let etag, Self.strongTag(etag) {
+            self.length = length
+            self.etag = etag
+        }
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
@@ -48,6 +59,7 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     var failure: Failure? { condition.withLock { failureReason } }
+    var receivedBytes: UInt64 { condition.withLock { transferred } }
     private var failed: Bool { failureReason != nil }
 
     func cancel() {
@@ -78,6 +90,7 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
                 buffer.removeAll()
                 offset = position
                 end = position
+                nextRange = Self.probe
                 attempts = 0
             }
             return position
@@ -97,8 +110,18 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
                 }
                 if task == nil {
                     if offset == end {
-                        end = offset + min(length - offset, 1024 * 1024)
+                        // Keep header and seek probes small. Grow only when mpv consumes
+                        // a whole range, with one request and at most 4 MiB outstanding.
+                        end = offset + min(length - offset, nextRange)
+                        nextRange = min(nextRange * 2, 4 * Self.probe)
+                        retryBase = offset
                         attempts = 0
+                    } else if offset - retryBase >= Self.probe {
+                        // Count the attempted prefix in the current MiB. A loss after
+                        // genuine progress must not exhaust the next MiB's retries.
+                        let prefix = (offset - retryBase) % Self.probe
+                        retryBase = offset - prefix
+                        attempts = prefix == 0 ? 0 : 1
                     }
                     startRequest()
                 }
@@ -156,6 +179,11 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
         completionHandler(disposition)
     }
 
+    private static func strongTag(_ tag: String) -> Bool {
+        tag.count >= 2 && tag.utf8.count <= 256 && tag.first == "\"" && tag.last == "\"" &&
+            tag.utf8.dropFirst().dropLast().allSatisfy { $0 == 33 || (35...126).contains($0) }
+    }
+
     private func validResponse(_ response: HTTPURLResponse) -> Bool {
         guard response.url == request.url,
               (response.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased() == "identity",
@@ -166,9 +194,7 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
             return response.statusCode == 206 && tag == etag && count == end - offset &&
                 response.value(forHTTPHeaderField: "Content-Range") == "bytes \(offset)-\(end - 1)/\(length)"
         }
-        guard response.statusCode == 200, tag.count >= 2, tag.first == "\"", tag.last == "\"",
-              tag.utf8.dropFirst().dropLast().allSatisfy({ $0 == 33 || (35...126).contains($0) })
-        else { return false }
+        guard response.statusCode == 200, Self.strongTag(tag) else { return false }
         etag = tag
         length = count
         return true
@@ -179,6 +205,7 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
             guard task === dataTask, !failed else { return }
             guard data.count <= end - offset - Int64(buffer.count) else { fail(); return }
             buffer.append(data)
+            transferred &+= UInt64(data.count)
             condition.broadcast()
         }
     }

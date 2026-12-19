@@ -65,6 +65,8 @@ enum PlaybackSelection: String, Sendable {
 struct Playback: Decodable, Sendable {
     let id, sourceId, url: String
     let positionMs: Int
+    let length: Int64?
+    let etag: String?
 }
 
 struct ProgressUpdate: Encodable, Sendable {
@@ -216,7 +218,21 @@ public final class SeikaiClient: Sendable {
         try await write("/v1/playbacks/\(id)", method: "DELETE")
     }
 
-    func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+    /// One observation per Play. Never attach a viewer, episode or playback identifier.
+    func reportStartup(elapsed: Int, media: Int?, resumed: Bool) async {
+        guard grant != nil, (0...300_000).contains(elapsed) else { return }
+        struct Event: Encodable {
+            let elapsedMs: Int
+            let mediaMs: Int?
+            let resumed: Bool?
+            let failed: Bool
+        }
+        let event = Event(elapsedMs: elapsed, mediaMs: media, resumed: media == nil ? nil : resumed, failed: media == nil)
+        _ = try? await request(Self.resolve("/v1/device-timings"), method: "POST", body: JSONEncoder().encode(event))
+    }
+
+    func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [],
+                                      waitForDetails: Bool = false) async throws -> T {
         var url = try Self.resolve(path)
         if !query.isEmpty {
             var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
@@ -226,12 +242,14 @@ public final class SeikaiClient: Sendable {
             url = encoded
         }
         let catalog = path == "/v1/browse" || path.hasPrefix("/v1/shows/")
-        let deadline = Date().addingTimeInterval(60)
+        let deadline = Date().addingTimeInterval(waitForDetails ? 12 : 60)
         while true {
             try Task.checkCancellation()
             if catalog { try await cooldown.check(url) }
-            let (data, response) = try await request(url)
-            if response.statusCode != 202 { return try JSONDecoder().decode(T.self, from: data) }
+            let (data, response) = try await request(url, waitForDetails: waitForDetails)
+            if response.statusCode != 202 && response.statusCode != 503 {
+                return try JSONDecoder().decode(T.self, from: data)
+            }
             let delay = Self.retryDelay(response, fallback: 3)
             guard catalog, Double(delay) <= deadline.timeIntervalSinceNow else { break }
             try await Task.sleep(for: .seconds(delay))
@@ -259,14 +277,17 @@ public final class SeikaiClient: Sendable {
     }
 
     private func request(_ url: URL, method: String = "GET", body: Data? = nil,
-                         alternate: PlaybackSelection? = nil, retrySourceLookup: Bool = true) async throws -> (Data, HTTPURLResponse) {
+                         alternate: PlaybackSelection? = nil, retrySourceLookup: Bool = true,
+                         waitForDetails: Bool = false) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url)
         if method == "POST", url.path == "/v1/playbacks" { request.timeoutInterval = 45 }
+        if url.path == "/v1/device-timings" { request.timeoutInterval = 3 }
         if url.path == "/v1/home" || url.path.hasPrefix("/v1/progress/") || method == "DELETE" {
             request.timeoutInterval = 6
         }
         request.httpMethod = method
         request.allHTTPHeaderFields = headers
+        if waitForDetails { request.setValue("wait=4", forHTTPHeaderField: "Prefer") }
         if let alternate {
             // Bound metadata discovery only. Native playback and resume keep their normal range behavior.
             request.setValue("1", forHTTPHeaderField: "X-Seikai-Alternate")
@@ -302,6 +323,14 @@ public final class SeikaiClient: Sendable {
                 throw SeikaiClientError.httpError(code, "Couldn’t reach this release. Try again or choose another source.")
             }
             throw SeikaiClientError.httpError(code, "Seikai couldn’t start playback. Try again or choose another source.")
+        }
+        // A preview can arrive just before the shared refresh is due.
+        // The details loop honors the same deadline for both busy responses.
+        if waitForDetails, method == "GET", code == 503, url.path.hasPrefix("/v1/shows/"),
+           let value = http.value(forHTTPHeaderField: "Retry-After"), let delay = Int(value),
+           (1...3).contains(delay) {
+            await cooldown.deferRead(url, seconds: delay)
+            return (data, http)
         }
         if code == 429 || code == 503 {
             let delay = Self.retryDelay(http, fallback: 15)

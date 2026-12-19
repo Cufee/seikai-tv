@@ -400,6 +400,34 @@ final class SeikaiTests: XCTestCase {
         XCTAssertEqual(tick(348), .surfaceManualSourcePicker)
     }
 
+    func testOpeningOnlySwitchesAfterSilenceAndNeverOverridesAManualChoice() {
+        var ctrl = StallRecoveryController()
+        func tick(_ time: Double, bytes: UInt64, paused: Bool = false, alternative: Bool = true) -> StallRecoveryController.Action {
+            ctrl.evaluate(now: time, status: .loading, isPaused: paused, isScrubbing: false,
+                          isSeeking: false, eofReached: false, bufferingPercent: nil,
+                          supportsSourceSwitching: true, openingBytes: bytes, hasAlternative: alternative)
+        }
+        XCTAssertEqual(tick(0, bytes: 0), .none)
+        XCTAssertEqual(tick(7, bytes: 32), .none)
+        XCTAssertEqual(tick(14, bytes: 1024), .none)
+        XCTAssertEqual(tick(21, bytes: 1024, paused: true), .none)
+        XCTAssertEqual(tick(35, bytes: 1024), .none)
+        XCTAssertEqual(tick(42, bytes: 1024), .none)
+        XCTAssertEqual(tick(43, bytes: 1024), .switchToAlternativeSource)
+        XCTAssertEqual(tick(63, bytes: 1024), .none)
+        ctrl.finishRecoveryAttempt()
+        XCTAssertEqual(tick(70, bytes: 0), .none)
+        XCTAssertEqual(tick(88, bytes: 0), .surfaceManualSourcePicker)
+        ctrl.recordManualSelection()
+        XCTAssertEqual(tick(90, bytes: 0), .none)
+        XCTAssertEqual(tick(98, bytes: 0), .none)
+        XCTAssertEqual(tick(108, bytes: 0), .surfaceManualSourcePicker)
+        ctrl = StallRecoveryController()
+        XCTAssertEqual(tick(120, bytes: 0, alternative: false), .none)
+        XCTAssertEqual(tick(128, bytes: 0, alternative: false), .none)
+        XCTAssertEqual(tick(138, bytes: 0, alternative: false), .surfaceManualSourcePicker)
+    }
+
     func testRemoteInputRouterChangeSourcePromptAndBackSafety() {
         XCTAssertEqual(RemoteInputRouter.route(command: .select, mode: .loading, changeSourcePromptActive: false), .none)
         XCTAssertEqual(RemoteInputRouter.route(command: .select, mode: .loading, changeSourcePromptActive: true), .openSourcesPanel)
@@ -476,6 +504,47 @@ final class SeikaiContractTests: XCTestCase {
         return SeikaiClient(grant: grant, configuration: configuration, revoked: revoked)
     }
 
+    func testDeviceTimingsExcludeIdentifiersAndIgnoreReportingFailures() async throws {
+        let api = client()
+        RecordingProtocol.statuses.withLock { $0 = [204, 503] }
+        await api.reportStartup(elapsed: 3100, media: 1200, resumed: true)
+        await api.reportStartup(elapsed: 6000, media: nil, resumed: false)
+        await api.reportStartup(elapsed: 300_001, media: nil, resumed: false)
+        let requests = RecordingProtocol.requests.withLock { $0 }
+        XCTAssertEqual(requests.count, 2)
+        for (i, request) in requests.enumerated() {
+            XCTAssertEqual(request.url, try SeikaiClient.resolve("/v1/device-timings"))
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture")
+            let data = try XCTUnwrap(request.httpBody)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertEqual(body["elapsedMs"] as? Int, i == 0 ? 3100 : 6000)
+            XCTAssertEqual(body["failed"] as? Bool, i == 1)
+            XCTAssertEqual(Set(body.keys), i == 0 ? ["elapsedMs", "mediaMs", "resumed", "failed"] : ["elapsedMs", "failed"])
+        }
+    }
+
+    func testShowPreviewFollowUpWaitsForFullEpisodeList() async throws {
+        let api = client()
+        let card = #"{"id":"7","title":"Seven","year":2025,"format":"TV","status":"FINISHED","score":84}"#
+        let preview = #"{"show":\#(card),"episodes":[{"id":"7:1","number":1,"title":"Episode 1"}],"stale":true,"detailsPending":true}"#
+        let full = #"{"show":\#(card),"episodes":[{"id":"7:1","number":1,"title":"Train"},{"id":"7:2","number":2,"title":"Home"}],"stale":false}"#
+        RecordingProtocol.statuses.withLock { $0 = [200, 503, 202, 200] }
+        RecordingProtocol.headers.withLock { $0 = ["Retry-After": "1"] }
+        RecordingProtocol.body.withLock { $0 = Data(preview.utf8) }
+        let (initial, first) = try await api.show(7)
+        XCTAssertEqual(initial.freshness?.detailsPending, true)
+        XCTAssertEqual(first.count, 1)
+        RecordingProtocol.body.withLock { $0 = Data(full.utf8) }
+        let (published, final) = try await api.show(7, waitForDetails: true)
+        XCTAssertEqual(published.freshness?.detailsPending, false)
+        XCTAssertEqual(final.map(\.episodeNumber), [1, 2])
+        XCTAssertEqual(final.first?.resolvedTitle, "Train")
+        let requests = RecordingProtocol.requests.withLock { $0 }
+        XCTAssertEqual(requests.count, 4)
+        XCTAssertEqual(requests.map { $0.value(forHTTPHeaderField: "Prefer") }, [nil, "wait=4", "wait=4", "wait=4"])
+        XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer fixture" })
+    }
+
     // Optimized Swift once published all three concurrent responses under the same shelf ID.
     func testHomePublishesDistinctDiscoverShelvesWithoutLoadingOtherRows() async throws {
         let api = client()
@@ -492,6 +561,43 @@ final class SeikaiContractTests: XCTestCase {
         XCTAssertTrue(catalog.pending.isEmpty)
         XCTAssertEqual(catalog.shelves.map(\.id), [.airing, .trending, .bestOfLastSeason])
         XCTAssertEqual(RecordingProtocol.requests.withLock { $0.count }, 3)
+    }
+
+    func testHomeRecoversWhenAnEmptyPageIsStillRefreshing() async throws {
+        let api = client()
+        let catalog = DiscoveryCatalog()
+        defer { catalog.reset() }
+        RecordingProtocol.statuses.withLock { $0 = Array(repeating: 200, count: 6) }
+        RecordingProtocol.body.withLock {
+            $0 = Data(#"{"items":[],"page":1,"hasNext":false,"stale":true}"#.utf8)
+        }
+        catalog.load(using: api, homeOnly: true)
+        let deadline = ContinuousClock.now + .seconds(7)
+        while !catalog.pending.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(catalog.failures.count, 3)
+        RecordingProtocol.body.withLock {
+            $0 = Data(#"{"items":[{"id":"7","title":"Seven","year":2026,"format":"TV","status":"RELEASING","score":84}],"page":1,"hasNext":false,"stale":false}"#.utf8)
+        }
+        while !catalog.failures.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(catalog.shelves.map(\.id), [.airing, .trending, .bestOfLastSeason])
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.count }, 6)
+    }
+
+    func testPartialEpisodeTitlesSurviveAFollowUp() throws {
+        let show = try JSONDecoder().decode(BaseAnime.self, from: Data(#"{"id":7}"#.utf8))
+        let partial = try JSONDecoder().decode(EpisodeTitles.self, from: Data(#"{"titles":{"7:1":"Train"},"retryAfter":3}"#.utf8))
+        let next = try JSONDecoder().decode(EpisodeTitles.self, from: Data(#"{"titles":{"7:2":"Road"}}"#.utf8))
+        XCTAssertEqual(partial.retryAfter, 3)
+        XCTAssertNil(next.retryAfter)
+        var titles = EpisodeTitles()
+        titles.merge(partial)
+        titles.merge(next)
+        XCTAssertEqual(titles.label(for: AnimeEpisode(media: show, number: 1)), "E1 · Train")
+        XCTAssertEqual(titles.label(for: AnimeEpisode(media: show, number: 2)), "E2 · Road")
     }
 
     func testOptionalEpisodeTitlesMatchFullIDsAndKeepCatalogNames() async throws {
@@ -551,6 +657,16 @@ final class SeikaiContractTests: XCTestCase {
                 #"{"id":"\#(id)","title":"Release \#(id)","kind":"torrent","provider":"Nyaa"}"#.utf8))
         }
         return app
+    }
+
+    func testEngineFailureSkipsFailedOpensAndSubsequentRetryKeepsAdvancing() throws {
+        let sources = try playerWithReleases().availableSources
+        var attempts = ReleaseAttempts()
+        attempts.recordFailure(sources[0])
+        let next = attempts.replaceFailedStream(sources[1], in: sources)
+        XCTAssertEqual(next, sources[2])
+        attempts.recordFailure(sources[2])
+        XCTAssertEqual(attempts.untried(in: sources), sources[3])
     }
 
     func testAutomaticOpensAreDistinctAndRetryAdvancesPastFailures() async throws {
