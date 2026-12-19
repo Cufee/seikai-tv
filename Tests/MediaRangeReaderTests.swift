@@ -14,6 +14,75 @@ final class MediaRangeReaderTests: XCTestCase {
         ))
     }
 
+    func testIndexRoundTripReusesValidatedRangesOnlyWithinOneReader() throws {
+        let unit = 1 << 20
+        let size = 8 * unit
+        let reader = try reader("pinnedCache", length: Int64(size), etag: "\"original\"")
+        defer { reader.cancel() }
+        func check(_ position: Int, _ count: Int, transferred: Int) throws {
+            XCTAssertEqual(reader.seek(to: Int64(position)), Int64(position))
+            var bytes = [UInt8](repeating: 0, count: 4096)
+            var offset = position
+            while offset < position + count {
+                let length = bytes.withUnsafeMutableBytes { reader.read(into: $0) }
+                guard length > 0 else { return XCTFail("Short read at \(offset)") }
+                XCTAssertEqual(bytes.first, UInt8((offset / 4096) % 251))
+                offset += Int(length)
+            }
+            XCTAssertEqual(reader.receivedBytes, UInt64(transferred))
+        }
+        let tail = 64 << 10
+        try check(0, unit, transferred: unit)
+        // A fully drained header is still useful after a trip to the index.
+        try check(size - tail, tail, transferred: unit + tail)
+        try check(44, 4096, transferred: unit + tail)
+        try check(4096, 4096, transferred: unit + tail)
+        try check(128 << 10, 4096, transferred: unit + tail)
+        try check(size - 4096, 4096, transferred: unit + tail)
+        reader.cancel()
+        XCTAssertEqual(reader.seek(to: 4096), -1)
+        var byte: UInt8 = 0
+        XCTAssertEqual(withUnsafeMutableBytes(of: &byte) { reader.read(into: $0) }, -1)
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MediaProtocol.self]
+        let other = try XCTUnwrap(MediaRangeReader(
+            url: URL(string: "https://media.invalid/pinnedCache?opaque=abc%2Fdef")!,
+            headers: ["Authorization": "Bearer revoked"], length: Int64(size), etag: "\"original\"",
+            configuration: config, onFailure: { _ in }
+        ))
+        defer { other.cancel() }
+        XCTAssertEqual(withUnsafeMutableBytes(of: &byte) { other.read(into: $0) }, -1)
+        XCTAssertEqual(other.failure, .unauthorized)
+        XCTAssertEqual(other.receivedBytes, 0)
+    }
+
+    func testPreviousWindowIsBoundedWhenLeavingFourMiBRange() throws {
+        let unit = 1 << 20
+        let size = 8 * unit
+        let reader = try reader("pinnedCache", length: Int64(size), etag: "\"original\"")
+        defer { reader.cancel() }
+        var bytes = [UInt8](repeating: 0, count: 4096)
+        func consume(_ count: Int) {
+            var remaining = count
+            while remaining > 0 {
+                let n = bytes.withUnsafeMutableBytes { reader.read(into: $0) }
+                guard n > 0 else { return XCTFail("Unexpected end") }
+                remaining -= Int(n)
+            }
+        }
+        consume(7 * unit)
+        XCTAssertEqual(reader.receivedBytes, UInt64(7 * unit))
+        XCTAssertEqual(reader.seek(to: Int64(size - 4096)), Int64(size - 4096))
+        consume(4096)
+        XCTAssertEqual(reader.seek(to: Int64(7 * unit - 4096)), Int64(7 * unit - 4096))
+        consume(4096)
+        XCTAssertEqual(reader.receivedBytes, UInt64(7 * unit + 4096))
+        XCTAssertEqual(reader.seek(to: Int64(3 * unit)), Int64(3 * unit))
+        consume(unit)
+        XCTAssertEqual(reader.receivedBytes, UInt64(8 * unit + 4096))
+    }
+
     func testStartMetadataSkipsHeadButChecksTheFirstRange() throws {
         for scenario in ["pinned", "pinnedChanged", "pinnedReplacement"] {
             let reader = try reader(scenario, length: 8, etag: "\"original\"")
@@ -149,6 +218,12 @@ private final class MediaProtocol: URLProtocol, @unchecked Sendable {
         let scenario = url.lastPathComponent
         XCTAssertEqual(url.host, "media.invalid")
         XCTAssertEqual(url.query, "opaque=abc%2Fdef")
+        if scenario == "pinnedCache", request.value(forHTTPHeaderField: "Authorization") == "Bearer revoked" {
+            let response = HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Extra"), "supplied")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept-Encoding"), "identity")
@@ -164,6 +239,27 @@ private final class MediaProtocol: URLProtocol, @unchecked Sendable {
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.value(forHTTPHeaderField: "If-Range"), "\"original\"")
             status = 206
+            if scenario == "pinnedCache" {
+                let range = request.value(forHTTPHeaderField: "Range") ?? ""
+                let bounds = range.dropFirst(6).split(separator: "-").compactMap { Int($0) }
+                guard bounds.count == 2, bounds[0] <= bounds[1], bounds[1] < 8 << 20 else {
+                    XCTFail("Invalid range")
+                    client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    return
+                }
+                let count = bounds[1] + 1 - bounds[0]
+                fields["Content-Length"] = String(count)
+                fields["Content-Range"] = "bytes \(bounds[0])-\(bounds[1])/\(8 << 20)"
+                let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: fields)!
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                var data = Data()
+                for offset in stride(from: bounds[0], through: bounds[1], by: 4096) {
+                    data.append(Data(repeating: UInt8((offset / 4096) % 251), count: min(4096, count - data.count)))
+                }
+                client?.urlProtocol(self, didLoad: data)
+                client?.urlProtocolDidFinishLoading(self)
+                return
+            }
             if scenario == "pinnedRun" {
                 let unit = 1 << 20
                 let bounds = [0: 1, 1: 3, 2: 3, 3: 7, 4: 7, 5: 7, 6: 7, 8: 9]

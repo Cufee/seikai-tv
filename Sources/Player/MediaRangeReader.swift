@@ -20,6 +20,11 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
     private var nextRange = probe
     private var retryBase: Int64 = 0
     private var buffer = Data()
+    private var cursor = 0
+    // A demuxer can briefly jump to a tail index then return to the previous
+    // read. Keep one independent, validated window for this reader only.
+    private var previous: (start: Int64, bytes: Data)?
+    private var acceptingBody = false
     private var attempts = 0
     private var transferred: UInt64 = 0
 
@@ -65,6 +70,9 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
     func cancel() {
         condition.withLock {
             cancelled = true
+            previous = nil
+            buffer = Data()
+            cursor = 0
             task = nil
             condition.broadcast()
         }
@@ -84,15 +92,36 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
     func seek(to position: Int64) -> Int64 {
         condition.withLock {
             guard !cancelled, !failed, position >= 0, length == 0 || position <= length else { return -1 }
-            if position != offset {
-                task?.cancel()
-                task = nil
-                buffer.removeAll()
+            guard position != offset else { return position }
+            let start = offset - Int64(cursor)
+            if position >= start, position - start < Int64(buffer.count) {
+                cursor = Int(position - start)
                 offset = position
-                end = position
-                nextRange = Self.probe
-                attempts = 0
+                return position
             }
+            task?.cancel()
+            task = nil
+            let saved = previous
+            if !buffer.isEmpty {
+                // Copy a bounded region around the cursor without retaining
+                // the backing allocation of a larger sequential download.
+                let window = min(buffer.count, Int(Self.probe))
+                let lower = min(buffer.count - window, max(0, cursor - window / 2))
+                let upper = lower + window
+                previous = (start + Int64(lower), buffer.subdata(in: lower..<upper))
+            }
+            offset = position
+            if let saved, position >= saved.start, position - saved.start < Int64(saved.bytes.count) {
+                buffer = saved.bytes
+                cursor = Int(position - saved.start)
+                end = saved.start + Int64(buffer.count)
+            } else {
+                buffer = Data()
+                cursor = 0
+                end = position
+            }
+            nextRange = Self.probe
+            attempts = 0
             return position
         }
     }
@@ -102,9 +131,9 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
         return condition.withLock {
             while !cancelled && !failed {
                 if offset >= length { return 0 }
-                if !buffer.isEmpty {
-                    let count = buffer.copyBytes(to: destination)
-                    buffer.removeFirst(count)
+                if cursor < buffer.count {
+                    let count = buffer.copyBytes(to: destination, from: cursor..<buffer.count)
+                    cursor += count
                     offset += Int64(count)
                     return Int64(count)
                 }
@@ -136,6 +165,9 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
     private func startRequest() {
         guard attempts < 3 else { fail(); return }
         attempts += 1
+        buffer = Data()
+        cursor = 0
+        acceptingBody = false
         var next = request
         if let etag {
             next.setValue("bytes=\(offset)-\(end - 1)", forHTTPHeaderField: "Range")
@@ -174,6 +206,7 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
                 fail(http.statusCode == 401 ? .unauthorized : .interrupted)
                 return .cancel
             }
+            acceptingBody = http.statusCode == 206
             return .allow
         }
         completionHandler(disposition)
@@ -202,8 +235,8 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         condition.withLock {
-            guard task === dataTask, !failed else { return }
-            guard data.count <= end - offset - Int64(buffer.count) else { fail(); return }
+            guard task === dataTask, !failed, acceptingBody else { return }
+            guard data.count <= end - offset - Int64(buffer.count - cursor) else { fail(); return }
             buffer.append(data)
             transferred &+= UInt64(data.count)
             condition.broadcast()
