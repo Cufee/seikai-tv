@@ -83,6 +83,9 @@ public final class MPVPlaybackEngine: PlaybackEngine {
     private var wakeupBox: Unmanaged<MPVWakeupBox>?
     private let mediaStream = MediaStream()
     private var mediaStreamRegistered = false
+    private let headphones = HeadphonePlayback()
+    // mpv's pause notifications can lag commands or still describe the previous file.
+    public private(set) var pauseRequested = false
 
     private var loadStartedAt: Date?
     private var isHTTP = false
@@ -152,6 +155,7 @@ public final class MPVPlaybackEngine: PlaybackEngine {
     }
 
     isolated deinit {
+        headphones.stop()
         mediaStream.cancel()
         if let mpv {
             mpv_set_wakeup_callback(mpv, nil, nil)
@@ -162,6 +166,8 @@ public final class MPVPlaybackEngine: PlaybackEngine {
 
     /// Explicitly destroys the underlying mpv instance (useful for short-lived diagnostic probes).
     public func shutdown() {
+        headphones.stop()
+        pauseRequested = false
         guard let mpv else { return }
         mediaStream.cancel()
         resetConfirmation()
@@ -198,11 +204,8 @@ public final class MPVPlaybackEngine: PlaybackEngine {
 
     public var receivedBytes: UInt64? { mediaStream.reader?.receivedBytes }
 
-    public func load(url: URL, headers: [String: String] = [:], startTime: Double = 0) {
-        load(url: url, headers: headers, startTime: startTime, length: nil, etag: nil)
-    }
-
-    public func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?) {
+    public func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?, startPaused: Bool) {
+        pauseRequested = startPaused
         resetConfirmation()
         ensureInitialized()
         guard let mpv else {
@@ -241,8 +244,14 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         audioTracks = []
         subtitleTracks = []
         resetStreamDetails()
-        isPaused = backgrounded
+        isPaused = pauseRequested || backgrounded
         status = .loading
+        headphones.start(isPlaying: { [weak self] in
+            guard let self, self.isActivePlayback, self.endReason == .none, self.lastError == nil else { return nil }
+            return !self.pauseRequested && !self.backgrounded
+        }, setPlaying: { [weak self] playing in
+            if playing { self?.resume(claimAudio: false) } else { self?.pause() }
+        })
 
         // Don't give mpv global headers: it could reuse them on redirects, auxiliary
         // resources or the next file. Keep its native path for ordinary fixtures.
@@ -270,10 +279,11 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         var speedVal = Double(rate)
         mpv_set_property(mpv, "speed", MPV_FORMAT_DOUBLE, &speedVal)
 
+        if pauseRequested || backgrounded { mpv_set_property_string(mpv, "pause", "yes") }
         runCommand(["loadfile", source, "replace"])
         // Unpause AFTER loadfile (and again on FILE_LOADED) so keep-open=yes EOF pause on the
         // previous episode can never leave an in-place next episode paused at 0:00.
-        mpv_set_property_string(mpv, "pause", backgrounded ? "yes" : "no")
+        mpv_set_property_string(mpv, "pause", pauseRequested || backgrounded ? "yes" : "no")
     }
 
     public func setRate(_ rate: Float) {
@@ -291,7 +301,7 @@ public final class MPVPlaybackEngine: PlaybackEngine {
             isPaused = true
         } else if backgrounded {
             pause()
-        } else if isActivePlayback, !fileLoaded, let mpv {
+        } else if isActivePlayback, !fileLoaded, !pauseRequested, lastError == nil, let mpv {
             // Back before the stream arrived: the viewer is watching it load, so it starts when it
             // comes, as any start does. One that loaded while away waits paused for Play.
             isPaused = false
@@ -300,7 +310,14 @@ public final class MPVPlaybackEngine: PlaybackEngine {
     }
 
     public func play() {
+        headphones.cancelResume()
+        resume(claimAudio: true)
+    }
+
+    // HeadphonePlayback already reactivated the audio session before asking us to resume.
+    private func resume(claimAudio: Bool) {
         guard let mpv, !backgrounded else { return }
+        pauseRequested = false
         if eofReached {
             // Replay from start if user hits Play after natural EOF.
             eofReached = false
@@ -310,10 +327,12 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         mpv_set_property_string(mpv, "pause", "no")
         isPaused = false
         if case .paused = status { status = .playing }
-        NowPlayingCoordinator.shared.reassertAudioSession()
+        if claimAudio { NowPlayingCoordinator.shared.reassertAudioSession() }
     }
 
     public func pause() {
+        headphones.cancelResume()
+        pauseRequested = true
         guard let mpv else { return }
         mpv_set_property_string(mpv, "pause", "yes")
         isPaused = true
@@ -403,6 +422,8 @@ public final class MPVPlaybackEngine: PlaybackEngine {
     }
 
     public func stop() {
+        headphones.stop()
+        pauseRequested = false
         mediaStream.cancel()
         resetConfirmation()
         setSubtitlesRaised(false)
@@ -521,8 +542,9 @@ public final class MPVPlaybackEngine: PlaybackEngine {
                 // Reset one-shot start position so future loads start from 0 unless specified.
                 mpv_set_property_string(mpv, "start", "none")
                 fileLoaded = true
-                if loadPending && !isPaused && !backgrounded {
-                    mpv_set_property_string(mpv, "pause", "no")
+                if loadPending {
+                    if backgrounded { pauseRequested = true }
+                    mpv_set_property_string(mpv, "pause", pauseRequested ? "yes" : "no")
                 }
                 let fSize = getInt64("file-size")
                 if fSize > 0 { initialFileSize = fSize }
@@ -764,6 +786,7 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         }
         // Before this load's FILE_LOADED, an end is the previous file's arriving late.
         guard fileLoaded else { return }
+        headphones.cancelResume()
         if loadPending {
             // The new file ended before its first frame: a failed start.
             failStart("end before the first frame")
@@ -847,6 +870,7 @@ public final class MPVPlaybackEngine: PlaybackEngine {
     }
 
     private func handlePlaybackError(_ detail: String) {
+        headphones.cancelResume()
         endReason = .networkInterruption
         eofReached = false
         isPaused = true

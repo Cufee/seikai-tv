@@ -8,7 +8,6 @@ import MediaPlayer
 public final class NowPlayingCoordinator {
     public static let shared = NowPlayingCoordinator()
     private var registered = false
-    private var sessionObserversInstalled = false
     private var lastCommandAt: [String: Date] = [:]
     private var commandHandler: ((RemoteCommand, RecordedRemoteEvent) -> Void)?
 
@@ -38,7 +37,6 @@ public final class NowPlayingCoordinator {
         reassertAudioSession()
         registerCommandsIfNeeded()
         setCommandsEnabled(true)
-        installAudioSessionObserversIfNeeded()
     }
 
     /// Keeps the screen on while an episode plays, loads or counts down to the next; paused, finished
@@ -93,17 +91,6 @@ public final class NowPlayingCoordinator {
         cc.seekBackwardCommand.isEnabled = enabled
         cc.changePlaybackPositionCommand.isEnabled = enabled
         cc.changePlaybackRateCommand.isEnabled = enabled
-    }
-
-    private func installAudioSessionObserversIfNeeded() {
-        guard !sessionObserversInstalled else { return }
-        sessionObserversInstalled = true
-        PlatformMediaSession.observeInterruptions { [weak self] key, command in
-            // In the background nothing resumes. An interruption that ends without asking to resume
-            // claims nothing either: the Play that follows does.
-            guard let self, self.commandHandler != nil, !self.isBackgrounded else { return }
-            if let command { self.emitDedup(key, command: command) }
-        }
     }
 
     private func emitDedup(_ key: String, command: RemoteCommand, detail: String = "") {

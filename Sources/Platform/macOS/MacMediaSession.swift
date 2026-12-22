@@ -25,7 +25,4 @@ enum PlatformMediaSession {
             displaySleepAssertion = 0
         }
     }
-
-    /// Nothing interrupts a Mac's audio output the way a call or Siri does on tvOS.
-    static func observeInterruptions(_ handler: @escaping @MainActor (String, RemoteCommand?) -> Void) {}
 }

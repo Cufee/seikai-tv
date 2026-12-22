@@ -709,6 +709,9 @@ public final class AppState {
         guard canChangeSource, let source = availableSources.first(where: { $0.id == source.id })
             ?? (isCurrentSource(source) ? activeSource : nil) else { return }
         let position = activeItem == nil ? pendingResume : (engine.confirmedTime ?? pendingResume)
+        // Automatic retries and alternate releases keep a requested pause, never the old
+        // stream's permission to resume. Capture it before finishPlayback stops that stream.
+        let startPaused = !manual && activeItem != nil && engine.pauseRequested
         playGeneration += 1
         isStartingStream = true
         isLoadingSources = false
@@ -721,10 +724,11 @@ public final class AppState {
             playStarted = nil
             sourceRecovery.recordManualSelection()
         }
-        await open(source, position: position)
+        await open(source, position: position, startPaused: startPaused)
     }
 
-    private func open(_ source: Release, position: Double?, attempt: Int = 1, began: Date = Date()) async {
+    private func open(_ source: Release, position: Double?, startPaused: Bool = false,
+                      attempt: Int = 1, began: Date = Date()) async {
         guard let anime = activeAnime, let episode = pendingEpisode else { return }
         let generation = playGeneration
         let client = client
@@ -770,7 +774,7 @@ public final class AppState {
                 preparingMs = Int((ProcessInfo.processInfo.systemUptime - playStarted) * 1000)
             }
             engine.load(url: item.url, headers: item.headers, startTime: item.resumeTime,
-                        length: playback.length, etag: playback.etag)
+                        length: playback.length, etag: playback.etag, startPaused: startPaused)
             startPlaybackMonitor()
         } catch {
             guard generation == playGeneration else { return }
@@ -783,7 +787,7 @@ public final class AppState {
                 if !sourceRecovery.isManuallySelectedSource { releaseAttempts.recordFailure(source) }
                 if let next, attempt > 1 || sourceRecovery.tryAlternative() {
                     recoveryNotice = "Trying \(next.title)"
-                    await open(next, position: position, attempt: attempt + 1, began: began)
+                    await open(next, position: position, startPaused: startPaused, attempt: attempt + 1, began: began)
                     return
                 }
             }

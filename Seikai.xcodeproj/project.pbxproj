@@ -1182,8 +1182,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/Cufee/tv-kit.git";
 			requirement = {
-				kind = exactVersion;
-				version = 0.3.26;
+				kind = revision;
+				revision = d45c1abb97e76a54b01694894130d42732798029;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

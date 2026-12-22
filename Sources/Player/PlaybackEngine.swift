@@ -28,14 +28,15 @@ public protocol PlaybackEngine: PlayerEngine {
     var streamDetails: [String] { get }
     var lastError: String? { get }
     var rate: Float { get }
+    /// A requested pause survives a failed stream, but failure alone never requests one.
+    var pauseRequested: Bool { get }
     /// Refresh rate and dynamic range of the loaded video, for tvOS "Match Content". Nil until known.
     var preferredDisplayCriteria: DisplayCriteria? { get }
 
     /// Pre-warms heavy GPU/decoder resources off the critical playback path (no-op if not needed).
     func warmup()
     func setRate(_ rate: Float)
-    func load(url: URL, headers: [String: String], startTime: Double)
-    func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?)
+    func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?, startPaused: Bool)
     var receivedBytes: UInt64? { get }
     /// While Seikai is in the background nothing may start sound: loads and retries start paused and
     /// Play does nothing.
@@ -44,8 +45,8 @@ public protocol PlaybackEngine: PlayerEngine {
 }
 
 public extension PlaybackEngine {
-    func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?) {
-        load(url: url, headers: headers, startTime: startTime)
+    func load(url: URL, headers: [String: String] = [:], startTime: Double = 0, length: Int64? = nil, etag: String? = nil) {
+        load(url: url, headers: headers, startTime: startTime, length: length, etag: etag, startPaused: false)
     }
     var receivedBytes: UInt64? { nil }
     func setBackgrounded(_ backgrounded: Bool) {}
@@ -90,6 +91,10 @@ public final class AVPlayerPlaybackEngine: PlaybackEngine {
     public private(set) var preferredDisplayCriteria: DisplayCriteria?
 
     private let player = AVPlayer()
+    private let headphones = HeadphonePlayback()
+    // AVPlayer can report .paused before the route loss reaches us. Keep the requested state separately.
+    public private(set) var pauseRequested = false
+    private var backgrounded = false
 
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
@@ -103,8 +108,17 @@ public final class AVPlayerPlaybackEngine: PlaybackEngine {
         installPeriodicObserver()
     }
 
-    public func load(url: URL, headers: [String: String] = [:], startTime: Double = 0) {
+    isolated deinit {
+        headphones.stop()
         cleanupItemObservers()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+    }
+
+    public func load(url: URL, headers: [String: String], startTime: Double, length: Int64?, etag: String?, startPaused: Bool) {
+        cleanupItemObservers()
+        pauseRequested = startPaused || backgrounded
+        isPaused = pauseRequested
+        if pauseRequested { player.pause() }
         loadStartedAt = Date()
         pendingStartTime = startTime
         ttffMs = nil
@@ -144,20 +158,31 @@ public final class AVPlayerPlaybackEngine: PlaybackEngine {
             forName: AVPlayerItem.didPlayToEndTimeNotification,
             object: item,
             queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.handleEOF()
+        ) { [weak self, weak item] _ in
+            Task { @MainActor [weak self, weak item] in
+                guard let self, let item, self.player.currentItem === item else { return }
+                self.handleEOF()
             }
         }
 
         player.replaceCurrentItem(with: item)
         player.defaultRate = rate
-        player.play()
+        headphones.start(isPlaying: { [weak self] in
+            guard let self, let item = self.player.currentItem, item.status != .failed,
+                  !self.eofReached else { return nil }
+            return !self.pauseRequested
+        }, setPlaying: { [weak self] playing in
+            if playing { self?.play() } else { self?.pause() }
+        })
+        if !pauseRequested { player.play() }
     }
 
     private func handleItemStatusChange(_ item: AVPlayerItem) {
+        guard item === player.currentItem else { return }
         switch item.status {
         case .readyToPlay:
+            // A replacement opened paused may never send a timeControlStatus change.
+            if pauseRequested { status = .paused }
             let sec = item.duration.seconds
             if sec.isFinite && sec > 0 {
                 duration = sec
@@ -191,6 +216,7 @@ public final class AVPlayerPlaybackEngine: PlaybackEngine {
     }
 
     private func handleTimeControlStatus(_ tc: AVPlayer.TimeControlStatus) {
+        guard player.currentItem != nil else { return }
         switch tc {
         case .playing:
             isPaused = false
@@ -214,6 +240,7 @@ public final class AVPlayerPlaybackEngine: PlaybackEngine {
     }
 
     private func handleEOF() {
+        headphones.cancelResume()
         eofReached = true
         endReason = .verifiedAudioVideoEnd
         isPaused = true
@@ -298,13 +325,23 @@ public final class AVPlayerPlaybackEngine: PlaybackEngine {
         }
     }
 
+    public func setBackgrounded(_ backgrounded: Bool) {
+        self.backgrounded = backgrounded
+        if backgrounded { pause() }
+    }
+
     public func play() {
+        headphones.cancelResume()
+        guard !backgrounded else { return }
+        pauseRequested = false
         player.defaultRate = rate
         player.play()
         isPaused = false
     }
 
     public func pause() {
+        headphones.cancelResume()
+        pauseRequested = true
         player.pause()
         isPaused = true
     }
@@ -352,6 +389,8 @@ public final class AVPlayerPlaybackEngine: PlaybackEngine {
     }
 
     public func stop() {
+        headphones.stop()
+        pauseRequested = false
         player.pause()
         cleanupItemObservers()
         player.replaceCurrentItem(with: nil)

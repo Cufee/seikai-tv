@@ -1,3 +1,6 @@
+#if os(tvOS)
+import AVFAudio
+#endif
 import Synchronization
 import Foundation
 import XCTest
@@ -332,6 +335,46 @@ final class SeikaiTests: XCTestCase {
         // A short clip of unknown length that played to its end.
         XCTAssertFalse(MPVPlaybackEngine.isFailedStart(position: 3.2, playedSeconds: 3.1, knownEnd: nil))
     }
+
+    #if os(tvOS)
+    @MainActor
+    func testDisconnectDuringLoadStaysPausedUntilPlay() async throws {
+        let clip = try fixtureClip()
+        let mpv = MPVPlaybackEngine()
+        defer { mpv.shutdown() }
+        for engine: any PlaybackEngine in [mpv, AVPlayerPlaybackEngine()] {
+            defer { engine.stop() }
+            engine.load(url: clip, headers: [:], startTime: 0)
+            NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification,
+                object: AVAudioSession.sharedInstance(), userInfo: [
+                    AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+                ])
+            // An active scene callback can arrive before the file is ready.
+            engine.setBackgrounded(false)
+            let loaded = Date().addingTimeInterval(10)
+            while engine.duration <= 0, Date() < loaded { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertGreaterThan(engine.duration, 0, engine.engineName)
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertTrue(engine.isPaused, engine.engineName)
+            XCTAssertLessThan(engine.currentTime, 0.5, engine.engineName)
+
+            let startPaused = engine.pauseRequested
+            engine.stop()
+            XCTAssertFalse(engine.pauseRequested)
+            engine.load(url: clip, headers: [:], startTime: 0, length: nil, etag: nil, startPaused: startPaused)
+            engine.setBackgrounded(false)
+            let replaced = Date().addingTimeInterval(10)
+            while engine.status == .loading, Date() < replaced { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertEqual(engine.status, .paused, engine.engineName)
+            XCTAssertTrue(engine.pauseRequested, engine.engineName)
+            engine.play()
+            XCTAssertFalse(engine.pauseRequested)
+            let playing = Date().addingTimeInterval(6)
+            while engine.currentTime < 1, Date() < playing { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertGreaterThanOrEqual(engine.currentTime, 1, engine.engineName)
+        }
+    }
+    #endif
 
     /// A stream that finishes loading while Seikai is in the background must not start sound: with the
     /// audio route given back, sound from a backgrounded app is what stalled every app on the Apple TV.
@@ -854,6 +897,55 @@ final class SeikaiContractTests: XCTestCase {
         attempts.recordFailure(sources[2])
         XCTAssertEqual(attempts.untried(in: sources), sources[3])
     }
+
+    #if os(tvOS) && targetEnvironment(simulator)
+    /// Opt in on the disposable simulator running the offline demo, as for the remote tests.
+    func testAutomaticReleaseRecoveryPreservesDisconnectPause() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let udid = env["SIMULATOR_UDID"], !udid.isEmpty, env["SEIKAI_REPLAY_UDID"] == udid,
+              SeikaiClient.origin?.absoluteString == "http://localhost:43983" else {
+            throw XCTSkip("Set TEST_RUNNER_SEIKAI_REPLAY_UDID with Scripts/demo.py running")
+        }
+        for disconnect in [true, false] {
+            let app = try playerWithReleases()
+            // Mock only the playback lookup. The real media reader gets a 404 on the first file,
+            // and the playback monitor must open the next release using the local demo clip.
+            RecordingProtocol.statuses.withLock { $0 = [200, 200, 200] }
+            RecordingProtocol.body.withLock {
+                $0 = Data(#"{"id":"bad","sourceId":"1","url":"/v1/media/missing.mp4","positionMs":0}"#.utf8)
+            }
+            await app.switchToSource(app.availableSources[0], manual: false)
+            if disconnect {
+                NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification,
+                    object: AVAudioSession.sharedInstance(), userInfo: [
+                        AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+                    ])
+                XCTAssertTrue(app.engine.isPaused)
+            }
+            RecordingProtocol.body.withLock {
+                $0 = Data(#"{"id":"good","sourceId":"2","url":"/v1/media/720p.mp4","positionMs":0}"#.utf8)
+            }
+            let deadline = Date().addingTimeInterval(15)
+            while app.engine.ttffMs == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertEqual(app.activeItem?.id, "good")
+            XCTAssertNotNil(app.engine.ttffMs)
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertEqual(app.engine.isPaused, disconnect)
+            if disconnect {
+                XCTAssertLessThan(app.engine.currentTime, 0.5)
+                app.engine.play()
+            }
+            let playing = Date().addingTimeInterval(5)
+            while app.engine.currentTime < 1, Date() < playing { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertGreaterThanOrEqual(app.engine.currentTime, 1)
+            app.closePlayer()
+            // Don't let the asynchronous final save or stop overlap the next recording.
+            let closed = Date().addingTimeInterval(3)
+            while !RecordingProtocol.requests.withLock({ $0.contains { $0.url?.path == "/v1/playbacks/good" } }),
+                  Date() < closed { try await Task.sleep(for: .milliseconds(50)) }
+        }
+    }
+    #endif
 
     func testAutomaticOpensAreDistinctAndRetryAdvancesPastFailures() async throws {
         let app = try playerWithReleases()
