@@ -54,9 +54,9 @@ final class MacTVWindow: NSObject, NSApplicationDelegate {
         let appState = appState
         let root = RootView()
             .environment(appState)
-            // The kit's controls and cards go through RemoteFocusEngine like Seikai's own.
-            .environment(\.tvFocusBridge, .seikai)
             .modifier(RemoteMenuHost())
+            // Both the root and its menu overlay need the kit's focus bridge.
+            .environment(\.tvFocusBridge, .seikai)
             .preferredColorScheme(.dark)
             // macOS shows scroll bars whenever a mouse is attached; a TV never does.
             .scrollIndicators(.never)
