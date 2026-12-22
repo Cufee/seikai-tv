@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Offline Seikai demo for macOS. Run with python3 Scripts/demo.py (Swift and FFmpeg on PATH).
 
-One fictional viewer, no authentication. Wait ten seconds, then choose Continue in
+One fictional viewer, no account needed. Wait ten seconds, then choose Continue in
 the app. Sign Out clears the app's grant. Restart this process to reset the library.
 """
 
@@ -12,6 +12,7 @@ import re
 import subprocess
 import time
 from collections import OrderedDict
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from socketserver import ThreadingTCPServer
@@ -22,6 +23,7 @@ from uuid import uuid4
 SCRIPTS = Path(__file__).resolve().parent
 CACHE = SCRIPTS.parent / ".build" / "demo"
 ORIGIN = "http://localhost:43983"
+TOKEN = "offline-demo"
 SECONDS = 180
 SIZES = {"720p": "1280:720", "480p": "852:480"}
 
@@ -70,6 +72,11 @@ def catalog():
 
 
 SHOWS = catalog()
+RELATED = {
+    "1": [("PREQUEL", "12"), ("SPIN_OFF", "14")],
+    "12": [("SEQUEL", "1")],
+    "14": [("PARENT", "1")],
+}
 EPISODES = {}
 PLAYABLE = set()
 ART = {}
@@ -104,6 +111,24 @@ def browse(query):
         items.sort(key=lambda s: chart.index(s["id"]) if s["id"] in chart else len(chart))
     end = page * 12
     return dict(items=items[end - 12:end], page=page, hasNext=end < len(items), stale=False)
+
+
+def schedule(query):
+    dates = query.get("date", [])
+    if len(query) != 1 or len(dates) != 1:
+        return 400
+    try:
+        day = datetime.strptime(dates[0], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return 400
+    offset = (day.date() - datetime.now(timezone.utc).date()).days
+    if day.date().isoformat() != dates[0] or not -7 <= offset <= 8:
+        return 400
+    # One episode per day, with today's episode at the end of each demo queue.
+    airing = [show for show in SHOWS.values() if show["status"] == "RELEASING"]
+    items = [dict(show=show, episode=len(EPISODES[show["id"]]) + offset,
+                  airingAt=int(day.timestamp()) + (2 * i + 1) * 3600) for i, show in enumerate(airing)]
+    return dict(items=items, stale=False, asOf=expires(0))
 
 
 def prepare_media():
@@ -142,13 +167,15 @@ playing = {}
 library = OrderedDict((str(i), "watching") for i in range(1, 9))
 library.update({"9": "planned", "10": "planned", "19": "planned", "11": "completed", "12": "dropped"})
 recent = {}
+hidden = set()
 
 
 def save(episode, position, duration, ended=False):
+    hidden.discard(episode)
     previous = recent.pop(episode, {})
     recent[episode] = dict(show=SHOWS[episode.split(":")[0]], episodeId=episode,
-                           positionMs=duration if ended else position, durationMs=duration,
-                           completed=ended or position * 10 >= duration * 9 or previous.get("completed", False))
+                           positionMs=position, durationMs=duration, resumable=0 < position * 10 < duration * 9,
+                           completed=ended or position * 100 >= duration * 85 or previous.get("completed", False))
 
 
 # Saves are returned newest first; list order changes only on explicit edits.
@@ -156,8 +183,44 @@ for episode, seconds in [("2:2", SECONDS), ("5:4", 60), ("4:5", 29), ("3:2", 110
     save(episode, seconds * 1000, SECONDS * 1000)
 
 
+def home(query):
+    visible = [row for ep, row in reversed(recent.items()) if ep not in hidden]
+    if query.get("recent") == ["continue-watching"]:
+        newest = {}
+        for row in visible:
+            newest.setdefault(row["show"]["id"], row)
+        visible = [row for row in newest.values() if row["resumable"]]
+    show = query.get("show", [None])[0]
+    latest = next(({k: row[k] for k in ("episodeId", "positionMs", "durationMs")}
+                   for row in reversed(recent.values()) if row["show"]["id"] == show and row["positionMs"]), None)
+    return dict(library=[dict(show=SHOWS[k], status=v) for k, v in library.items()], recent=visible[:36], latest=latest)
+
+
+def viewer(show):
+    episodes = [ep["id"] for ep in EPISODES[show]]
+    progress = {ep: {k: row[k] for k in ("positionMs", "durationMs", "completed", "resumable")}
+                for ep, row in reversed(recent.items()) if ep in episodes}
+    status = library.get(show, "")
+    state = dict(showId=show, listStatus=status, episodeCount=len(episodes), progress=progress)
+    if not episodes:
+        return state
+    latest = next((ep for ep, row in progress.items() if row["positionMs"]), None)
+    if latest and progress[latest]["resumable"]:
+        state.update(episodeId=latest, action="resume")
+    elif latest and latest != episodes[-1]:
+        state.update(episodeId=episodes[episodes.index(latest) + 1], action="next")
+    else:
+        replay = latest or (SHOWS[show]["format"] == "MOVIE" and status == "completed")
+        state.update(episodeId=episodes[0], action="replay" if replay else "play")
+    return state
+
+
 def expires(seconds):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + seconds))
+
+
+def valid_show_id(key):
+    return re.fullmatch(r"[1-9][0-9]{0,9}", key) and int(key) <= 2147483647
 
 
 def api(method, path, query, body):
@@ -177,16 +240,32 @@ def api(method, path, query, body):
         if age < 10:
             return 409
         del pairings[key]
-        return dict(deviceId=key, token="offline-demo", expiresAt=expires(86400 * 30))
+        return dict(deviceId=key, token=TOKEN, expiresAt=expires(86400 * 30))
 
     if method == "GET" and path == "/v1/home":
-        return dict(library=[dict(show=SHOWS[k], status=v) for k, v in library.items()],
-                    recent=list(reversed(recent.values()))[:36])
+        return home(query)
     if method == "GET" and path == "/v1/browse":
         return browse(query)
+    if method == "GET" and path == "/v1/schedule":
+        return schedule(query)
     route, _, key = path.rpartition("/")
     if method == "GET" and route == "/v1/shows":
-        return dict(show=SHOWS[key], episodes=EPISODES[key], stale=False)
+        related = [dict(relation=kind, show=SHOWS[other]) for kind, other in RELATED.get(key, [])]
+        return dict(show=SHOWS[key], episodes=EPISODES[key], related=related, stale=False)
+    if method == "GET" and key == "viewer" and route.startswith("/v1/shows/"):
+        show = route.removeprefix("/v1/shows/")
+        if not valid_show_id(show):
+            return 400
+        return viewer(show) if show in SHOWS else 202
+    if method in {"DELETE", "PUT"} and route == "/v1/me/continue-watching":
+        if not valid_show_id(key):
+            return 400
+        episodes = [ep for ep in recent if ep.startswith(key + ":")]
+        if method == "DELETE":
+            hidden.update(episodes)
+        else:
+            hidden.difference_update(episodes)
+        return 204
     if method == "GET" and key == "episode-titles" and route.startswith("/v1/shows/"):
         show = route.removeprefix("/v1/shows/")
         if show not in SHOWS:
@@ -216,7 +295,7 @@ def api(method, path, query, body):
         playback = uuid4().hex
         playing[episode] = (playback, 0)
         bookmark = recent.get(episode)
-        resume = bookmark and bookmark["positionMs"] * 10 < bookmark["durationMs"] * 9
+        resume = bookmark and bookmark["resumable"]
         return dict(id=playback, sourceId=source, url=f"/v1/media/{source}.mp4",
                     positionMs=bookmark["positionMs"] if resume else 0)
     if method == "GET" and key == "skips" and route.startswith("/v1/playbacks/"):
@@ -297,6 +376,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             url = urlsplit(self.path)
             path = unquote(url.path)
+            if path.endswith("/viewer") or path.startswith("/v1/me/continue-watching/"):
+                if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+                    return self.reply(401)
             if self.command in ("GET", "HEAD"):
                 if path == "/":
                     return self.reply(200, b"Offline demo. Wait ten seconds, then choose Continue in the app.", "text/plain")
@@ -309,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400)
             body = json.loads(self.rfile.read(length)) if length else {}
             with LOCK:
-                result = api(self.command, path, parse_qs(url.query), body)
+                result = api(self.command, path, parse_qs(url.query, keep_blank_values=path == "/v1/schedule"), body)
             if isinstance(result, int):
                 return self.reply(result)
             self.reply(200, json.dumps(result).encode())
