@@ -236,7 +236,15 @@ public final class SeikaiClient: Sendable {
     }
 
     func setContinueWatchingHidden(_ hidden: Bool, mediaId: Int) async throws {
-        _ = try await request(Self.resolve("/v1/me/continue-watching/\(mediaId)"), method: hidden ? "DELETE" : "PUT")
+        try await write("/v1/me/continue-watching/\(mediaId)", method: hidden ? "DELETE" : "PUT")
+    }
+
+    /// A cold catalog can return 202 until the parallel show request warms it. Only then retry.
+    func viewer(_ id: Int) async throws -> CatalogViewer? {
+        guard grant != nil else { throw URLError(.userAuthenticationRequired) }
+        let (data, response) = try await request(Self.resolve("/v1/shows/\(id)/viewer"))
+        guard response.statusCode != 202 else { return nil }
+        return try JSONDecoder().decode(CatalogViewer.self, from: data)
     }
 
     func stop(_ id: String) async throws {
@@ -307,6 +315,7 @@ public final class SeikaiClient: Sendable {
         var request = URLRequest(url: url)
         if method == "POST", url.path == "/v1/playbacks" { request.timeoutInterval = 45 }
         if url.path == "/v1/device-timings" { request.timeoutInterval = 3 }
+        if url.path.hasSuffix("/viewer") { request.timeoutInterval = 2 }
         if url.path == "/v1/home" || url.path.hasPrefix("/v1/progress/") || method == "DELETE" {
             request.timeoutInterval = 6
         }

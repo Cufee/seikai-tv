@@ -45,7 +45,7 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(snapshot.entry(for: 7)?.listData?.status, "CURRENT")
 
         var refreshed = try LibrarySnapshot(home: .init(library: [], recent: [recent[2]]), artwork: client.artwork)
-        refreshed.retainHiddenHistory(from: snapshot)
+        refreshed.retainHistory(from: snapshot, read: 1)
         XCTAssertEqual(refreshed.continuity["7"]?.currentTime, 25)
         XCTAssertEqual(refreshed.episodeHistory["7:1"]?.currentTime, 99)
         XCTAssertTrue(refreshed.isCompleted(mediaId: 7, episodeNumber: 1))
@@ -53,6 +53,28 @@ final class CatalogTests: XCTestCase {
         refreshed.setContinueWatchingHidden(false, episode: first, at: 0)
         XCTAssertEqual(refreshed.continueWatching.compactMap { $0.baseAnime?.id }, [7, 12])
         XCTAssertNil(refreshed.entry(for: 7), "Undo must not roll back an unrelated list edit")
+    }
+
+    func testOnlyNewerVisibleHomeProgressSupersedesTheViewerRecommendation() throws {
+        let card = try JSONDecoder().decode(CatalogShow.self, from: Data(show.utf8))
+        let media = try card.media(artwork: client.artwork)
+        let episodes = [1, 4].map { AnimeEpisode(media: media, number: $0) }
+        var opened = LibrarySnapshot.empty
+        let viewer = CatalogViewer(showId: "7", progress: [
+            "7:1": .init(positionMs: 99000, durationMs: 100000, completed: true)
+        ], episodeId: "7:4", action: "next")
+        opened.applyViewer(viewer, for: 7, episodes: episodes, homeRead: 3)
+        let home = CatalogHome(library: [], recent: [
+            .init(show: card, episodeId: "7:1", positionMs: 20000, durationMs: 100000, completed: true)
+        ])
+        var stale = try LibrarySnapshot(home: home, artwork: client.artwork)
+        stale.retainHistory(from: opened, read: 3)
+        XCTAssertEqual(stale.viewerTargets[7]?.number, 4)
+        XCTAssertEqual(stale.episodeHistory["7:1"]?.currentTime, 99)
+        var fresh = try LibrarySnapshot(home: home, artwork: client.artwork)
+        fresh.retainHistory(from: stale, read: 4)
+        XCTAssertNil(fresh.viewerTargets[7])
+        XCTAssertEqual(fresh.continuity["7"]?.currentTime, 20)
     }
 
     func testFinishedSaveDoesNotResurfaceAnOlderEpisodeOrGuessTheNextOne() throws {

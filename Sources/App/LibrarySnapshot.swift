@@ -8,7 +8,8 @@ public struct LibrarySnapshot: Sendable {
     private var entries: [Int: LibraryCollectionEntry] = [:]
     private(set) var episodeHistory: ContinuityWatchHistory = [:]
     private var completedEpisodes: Set<String> = []
-    private var hiddenShows: Set<Int> = []
+    private var retainedShows: Set<Int> = []
+    private(set) var viewerTargets: [Int: (number: Int, homeRead: Int)] = [:]
 
     public static let empty = LibrarySnapshot()
 
@@ -56,25 +57,52 @@ public struct LibrarySnapshot: Sendable {
     mutating func setContinueWatchingHidden(_ hidden: Bool, episode: AnimeEpisode, at index: Int) {
         guard let id = episode.baseAnime?.id else { return }
         if hidden {
-            hiddenShows.insert(id)
+            retainedShows.insert(id)
             continueWatching.removeAll { $0.baseAnime?.id == id }
         } else {
-            hiddenShows.remove(id)
             guard !continueWatching.contains(where: { $0.baseAnime?.id == id }) else { return }
             continueWatching.insert(episode, at: min(index, continueWatching.count))
         }
     }
 
-    /// Home omits hidden saves, but the show's page still needs their progress. Never copy shelf
-    /// membership: a new save can put the show back, including on a different device.
-    mutating func retainHiddenHistory(from previous: LibrarySnapshot) {
-        hiddenShows = previous.hiddenShows
-        for (key, save) in previous.episodeHistory where hiddenShows.contains(save.mediaId) && episodeHistory[key] == nil {
+    /// The private show response includes hidden saves and episodes outside Home's 36-save window.
+    /// Use the server's recommendation, not the highest episode number (which misses rewatches).
+    mutating func applyViewer(_ viewer: CatalogViewer, for id: Int, episodes: [AnimeEpisode], homeRead: Int) {
+        guard viewer.showId == String(id), !episodes.isEmpty else { return }
+        viewerTargets[id] = nil
+        for episode in episodes {
+            let number = episode.episodeNumber
+            let key = "\(id):\(number)"
+            if let save = viewer.progress[key] {
+                retainedShows.insert(id)
+                episodeHistory[key] = ContinuityWatchHistoryItem(
+                    mediaId: id, episodeNumber: number, filepath: nil,
+                    currentTime: Double(save.positionMs) / 1000, duration: Double(save.durationMs) / 1000,
+                    kind: nil, timeUpdated: nil)
+                if save.completed { completedEpisodes.insert(key) }
+            }
+            if key == viewer.episodeId, !viewer.progress.isEmpty {
+                viewerTargets[id] = (number, homeRead)
+                continuity[viewer.showId] = viewer.action == "resume" ? episodeHistory[key] : nil
+            }
+        }
+    }
+
+    /// Only a newer Home read with visible progress supersedes the private recommendation. Never
+    /// copy shelf membership: a new save can put the show back, including on a different device.
+    mutating func retainHistory(from previous: LibrarySnapshot, read: Int) {
+        retainedShows = previous.retainedShows
+        for id in retainedShows {
+            let target = previous.viewerTargets[id]
+            if continuity[String(id)] == nil || (target?.homeRead ?? -1) >= read {
+                viewerTargets[id] = target
+                continuity[String(id)] = previous.continuity[String(id)]
+            }
+        }
+        for (key, save) in previous.episodeHistory where retainedShows.contains(save.mediaId) {
+            guard episodeHistory[key] == nil || viewerTargets[save.mediaId] != nil else { continue }
             episodeHistory[key] = save
             if previous.completedEpisodes.contains(key) { completedEpisodes.insert(key) }
-        }
-        for id in hiddenShows where continuity[String(id)] == nil {
-            continuity[String(id)] = previous.continuity[String(id)]
         }
     }
 

@@ -707,8 +707,40 @@ final class SeikaiContractTests: XCTestCase {
         for request in requests {
             XCTAssertEqual(request.url, try SeikaiClient.resolve("/v1/me/continue-watching/7"))
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture")
-            XCTAssertNil(request.httpBody)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+            XCTAssertEqual(request.httpBody, Data("{}".utf8))
         }
+    }
+
+    func testColdShowOpenRecoversHiddenRewatchWithoutAddingAShelfCard() async throws {
+        let app = AppState(client: client())
+        // One fixture for the two concurrent requests, independent of their arrival order.
+        let json = """
+        {"show":{"id":"7","title":"Seven","year":2026,"format":"TV","status":"RELEASING","score":84},
+         "episodes":[{"id":"7:1","number":1,"title":"One"},{"id":"7:2","number":2,"title":"Two"}],
+         "showId":"7","episodeId":"7:2","action":"resume","progress":{
+           "7:1":{"positionMs":99000,"durationMs":100000,"completed":true,"resumable":false},
+           "7:2":{"positionMs":25000,"durationMs":100000,"completed":true,"resumable":true},
+           "70:1":{"positionMs":50000,"durationMs":100000,"completed":true,"resumable":true}}}
+        """
+        RecordingProtocol.statuses.withLock { $0 = [200, 200] }
+        RecordingProtocol.body.withLock { $0 = Data(json.utf8) }
+        let (entry, episodes) = await app.loadAnimeEntry(mediaId: 7)
+        let request = try XCTUnwrap(RecordingProtocol.requests.withLock { $0.first { $0.url?.path == "/v1/shows/7/viewer" } })
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture")
+        XCTAssertEqual(app.nextUpEpisode(mediaId: 7, entry: entry, episodes: episodes)?.episodeNumber, 2)
+        XCTAssertEqual(app.resumePosition(mediaId: 7, episodeNumber: 2), 25)
+        XCTAssertEqual(app.watchedFraction(mediaId: 7, episodeNumber: 2), 0.25)
+        XCTAssertTrue(app.library.isCompleted(mediaId: 7, episodeNumber: 1))
+        XCTAssertFalse(app.library.isCompleted(mediaId: 70, episodeNumber: 1))
+        XCTAssertTrue(app.continueWatchingEpisodes.isEmpty)
+
+        var refreshed = LibrarySnapshot.empty
+        refreshed.retainHistory(from: app.library, read: 1)
+        XCTAssertEqual(refreshed.continuity["7"]?.episodeNumber, 2)
+        XCTAssertTrue(refreshed.isCompleted(mediaId: 7, episodeNumber: 2))
+        XCTAssertTrue(refreshed.continueWatching.isEmpty)
     }
 
     func testDeviceTimingsExcludeIdentifiersAndIgnoreReportingFailures() async throws {

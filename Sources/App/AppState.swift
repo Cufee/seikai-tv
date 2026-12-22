@@ -23,6 +23,7 @@ public final class AppState {
     public private(set) var signOutCount = 0
     private var historyReadID = 0
     private var appliedHistoryID = 0
+    private var viewerReads: [Int: UUID] = [:]
     public private(set) var library = LibrarySnapshot.empty
     public var continuityHistory: ContinuityWatchHistory { library.continuity }
     public var libraryPhase: LoadPhase = .idle
@@ -253,6 +254,7 @@ public final class AppState {
         catch { storageError = error.localizedDescription }
         closePlayer()
         historyRefresh = nil
+        viewerReads = [:]
         continueWatchingEdit?.cancel()
         continueWatchingEdit = nil
         continueWatchingNotice = nil
@@ -369,7 +371,7 @@ public final class AppState {
             if let id = continueWatchingNotice?.removed?.episode.baseAnime?.id, snapshot.continuity[String(id)] != nil {
                 continueWatchingNotice = nil // Playback or another device already restored the show.
             }
-            snapshot.retainHiddenHistory(from: library)
+            snapshot.retainHistory(from: library, read: read)
             library = snapshot
             libraryPhase = .loaded
             refreshError = nil
@@ -503,13 +505,28 @@ public final class AppState {
 
     public func loadAnimeEntry(mediaId: Int) async -> (AnimeEntry?, [AnimeEpisode]) {
         let client = client
+        let read = UUID(), homeRead = historyReadID, generation = playGeneration
+        viewerReads[mediaId] = read
+        defer { if viewerReads[mediaId] == read { viewerReads[mediaId] = nil } }
         detailError = nil
         do {
+            async let viewer = client.viewer(mediaId)
             let detail = try await client.show(mediaId)
-            guard client === self.client else { return (nil, []) }
+            // The catalog remains playable on older servers or if private history is unavailable.
+            do {
+                var state = try await viewer
+                if state == nil, client === self.client, !Task.isCancelled {
+                    state = try await client.viewer(mediaId)
+                }
+                if let state, client === self.client, !Task.isCancelled, viewerReads[mediaId] == read,
+                   generation == playGeneration, homeRead >= appliedHistoryID || library.continuity[String(mediaId)] == nil {
+                    library.applyViewer(state, for: mediaId, episodes: detail.1, homeRead: homeRead)
+                }
+            } catch { /* Keep the last known bookmark. */ }
+            guard client === self.client, !Task.isCancelled else { return (nil, []) }
             return detail
         } catch {
-            if client === self.client, !Task.isCancelled {
+            if client === self.client, !Task.isCancelled, viewerReads[mediaId] == read {
                 detailError = SeikaiClientError.viewerMessage(for: error, host: client.host)
             }
             return (nil, [])
@@ -555,6 +572,9 @@ public final class AppState {
         let show = entry?.media ?? anime
         guard !all.isEmpty else { return entry?.nextEpisode.flatMap { Self.hasAired($0, of: show) ? $0 : nil } }
         let episodes = all.lazy.filter { Self.hasAired($0, of: show) }
+        if let target = library.viewerTargets[mediaId], let ep = episodes.first(where: { $0.episodeNumber == target.number }) {
+            return ep
+        }
         if let saved = continuityHistory["\(mediaId)"] {
             let finished = saved.duration > 0 && saved.currentTime / saved.duration >= continuity.resumeMaxFraction
             if !finished, let ep = episodes.first(where: { $0.episodeNumber == saved.episodeNumber }) {

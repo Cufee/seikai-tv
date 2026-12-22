@@ -276,6 +276,17 @@ struct EpisodeTitles: Decodable, Sendable {
     }
 }
 
+struct CatalogViewer: Decodable, Sendable {
+    struct Progress: Decodable, Sendable {
+        let positionMs, durationMs: Int
+        let completed: Bool
+    }
+
+    let showId: String
+    let progress: [String: Progress]
+    let episodeId, action: String?
+}
+
 struct CatalogDetail: Decodable, Sendable {
     struct Episode: Decodable, Sendable {
         let id: String
