@@ -426,6 +426,24 @@ struct ActionMenu<Label: View>: View {
 struct RemoteMenuHost: ViewModifier {
     @State private var engine = RemoteFocusEngine.shared
 
+    private struct RowLabel: View {
+        let action: MenuAction
+        @Environment(\.tvRowIsFocused) private var isFocused
+
+        var body: some View {
+            HStack(spacing: 18) {
+                if let icon = action.isChecked ? "checkmark" : action.systemImage {
+                    Image(systemName: icon).frame(width: 32)
+                } else {
+                    Color.clear.frame(width: 32, height: 1)
+                }
+                Text(action.title)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isFocused ? Color.black : (action.isDestructive ? Color(red: 1, green: 0.45, blue: 0.4) : .white))
+        }
+    }
+
     func body(content: Content) -> some View {
         content.overlay {
             if let menu = engine.menu {
@@ -444,14 +462,7 @@ struct RemoteMenuHost: ViewModifier {
                                 engine.menu = nil
                                 action.action()
                             } label: {
-                                HStack(spacing: 18) {
-                                    Image(systemName: action.isChecked ? "checkmark" : (action.systemImage ?? ""))
-                                        .frame(width: 32)
-                                    Text(action.title)
-                                    Spacer(minLength: 0)
-                                }
-                                .font(.system(size: 29, weight: .medium))
-                                .foregroundStyle(action.isDestructive ? Color(red: 1, green: 0.45, blue: 0.4) : .primary)
+                                RowLabel(action: action)
                             }
                             .tvButtonStyle(TVRowButtonStyle())
                         }
