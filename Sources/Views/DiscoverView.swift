@@ -5,7 +5,7 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(AppState.self) private var appState
     @Environment(AiringSchedule.self) private var schedule
-    @Environment(\.openCollection) private var openCollection
+    @Environment(\.openShow.collection) private var openCollection
     @FocusState private var focus: Spot?
     @FocusState private var barFocus: DiscoverCategory?
     @FocusState private var retryFocused: Bool

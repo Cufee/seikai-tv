@@ -503,19 +503,24 @@ public final class AppState {
         listEdits[mediaId] = (id, status, task)
     }
 
-    public func loadAnimeEntry(mediaId: Int) async -> (AnimeEntry?, [AnimeEpisode]) {
+    public func loadAnimeEntry(mediaId: Int, replacing preview: [AnimeEpisode]? = nil) async -> (AnimeEntry?, [AnimeEpisode]) {
         let client = client
         let read = UUID(), homeRead = historyReadID, generation = playGeneration
         viewerReads[mediaId] = read
         defer { if viewerReads[mediaId] == read { viewerReads[mediaId] = nil } }
         detailError = nil
         do {
-            async let viewer = client.viewer(mediaId)
-            let detail = try await client.show(mediaId)
+            async let viewer = preview == nil ? client.viewer(mediaId) : nil
+            let detail = try await client.show(mediaId, waitForDetails: preview != nil)
+            guard client === self.client, !Task.isCancelled else { return (nil, []) }
+            if let preview {
+                guard detail.0.freshness?.stale == false else { return (nil, []) }
+                if preview.map(\.episodeNumber) == detail.1.map(\.episodeNumber) { return detail }
+            }
             // The catalog remains playable on older servers or if private history is unavailable.
             do {
                 var state = try await viewer
-                if state == nil, client === self.client, !Task.isCancelled {
+                if state?.matches(detail.1) != true, client === self.client, !Task.isCancelled {
                     state = try await client.viewer(mediaId)
                 }
                 if let state, client === self.client, !Task.isCancelled, viewerReads[mediaId] == read,
@@ -526,20 +531,11 @@ public final class AppState {
             guard client === self.client, !Task.isCancelled else { return (nil, []) }
             return detail
         } catch {
-            if client === self.client, !Task.isCancelled, viewerReads[mediaId] == read {
+            if preview == nil, client === self.client, !Task.isCancelled, viewerReads[mediaId] == read {
                 detailError = SeikaiClientError.viewerMessage(for: error, host: client.host)
             }
             return (nil, [])
         }
-    }
-
-    /// The initial snapshot stays playable while the catalog finishes this show.
-    func completePreview(for id: Int) async -> (AnimeEntry, [AnimeEpisode])? {
-        let client = client
-        guard !Task.isCancelled,
-              let detail = try? await client.show(id, waitForDetails: true),
-              !Task.isCancelled, client === self.client, detail.0.freshness?.stale == false else { return nil }
-        return detail
     }
 
     private func clearEpisodeTitles() {
@@ -572,7 +568,8 @@ public final class AppState {
         let show = entry?.media ?? anime
         guard !all.isEmpty else { return entry?.nextEpisode.flatMap { Self.hasAired($0, of: show) ? $0 : nil } }
         let episodes = all.lazy.filter { Self.hasAired($0, of: show) }
-        if let target = library.viewerTargets[mediaId], let ep = episodes.first(where: { $0.episodeNumber == target.number }) {
+        if let target = library.viewerTargets[mediaId], target.count == all.count,
+           let ep = episodes.first(where: { $0.episodeNumber == target.number }) {
             return ep
         }
         if let saved = continuityHistory["\(mediaId)"] {

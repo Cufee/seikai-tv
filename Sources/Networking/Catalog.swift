@@ -55,20 +55,16 @@ extension SeikaiClient {
             let asOf: String?
         }
 
-        // get() reports 202 as unavailable outside browse and detail. Schedule's
-        // worker advertises a three-second poll; don't poll 429/503 responses.
+        // get() handles queued pages and per-day cooldowns. A stale empty 200 can
+        // also mean the worker hasn't finished its first pass yet.
         for attempt in 0...12 {
-            do {
-                let response: Response = try await get("/v1/schedule", query: [.init(name: "date", value: utcDate)])
-                if !response.items.isEmpty || response.stale != true {
-                    let items = try response.items.map {
-                        Airing(anime: try $0.show.media(artwork: artwork), episode: $0.episode,
-                               time: Date(timeIntervalSince1970: Double($0.airingAt)))
-                    }
-                    return SchedulePage(items: items, freshness: CatalogFreshness(stale: response.stale, asOf: response.asOf))
+            let response: Response = try await get("/v1/schedule", query: [.init(name: "date", value: utcDate)])
+            if !response.items.isEmpty || response.stale != true {
+                let items = try response.items.map {
+                    Airing(anime: try $0.show.media(artwork: artwork), episode: $0.episode,
+                           time: Date(timeIntervalSince1970: Double($0.airingAt)))
                 }
-            } catch SeikaiClientError.unavailable where attempt < 12 {
-                // A queued day or a stale empty page may still be refreshing.
+                return SchedulePage(items: items, freshness: CatalogFreshness(stale: response.stale, asOf: response.asOf))
             }
             if attempt < 12 { try await Task.sleep(for: .seconds(3)) }
         }
@@ -283,8 +279,13 @@ struct CatalogViewer: Decodable, Sendable {
     }
 
     let showId: String
+    let episodeCount: Int
     let progress: [String: Progress]
     let episodeId, action: String?
+
+    func matches(_ episodes: [AnimeEpisode]) -> Bool {
+        episodeCount == episodes.count && (episodes.isEmpty || episodes.contains { "\(showId):\($0.episodeNumber)" == episodeId })
+    }
 }
 
 struct CatalogDetail: Decodable, Sendable {

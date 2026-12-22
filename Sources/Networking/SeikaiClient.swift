@@ -274,11 +274,10 @@ public final class SeikaiClient: Sendable {
             guard let encoded = components.url else { throw URLError(.badURL) }
             url = encoded
         }
-        let catalog = path == "/v1/browse" || path.hasPrefix("/v1/shows/")
+        let catalog = path == "/v1/browse" || path == "/v1/schedule" || path.hasPrefix("/v1/shows/")
         let deadline = Date().addingTimeInterval(waitForDetails ? 12 : 60)
         while true {
             try Task.checkCancellation()
-            if catalog { try await cooldown.check(url) }
             let (data, response) = try await request(url, waitForDetails: waitForDetails)
             if response.statusCode != 202 && response.statusCode != 503 {
                 return try JSONDecoder().decode(T.self, from: data)
@@ -312,6 +311,8 @@ public final class SeikaiClient: Sendable {
     private func request(_ url: URL, method: String = "GET", body: Data? = nil,
                          alternate: PlaybackSelection? = nil, retrySourceLookup: Bool = true,
                          waitForDetails: Bool = false) async throws -> (Data, HTTPURLResponse) {
+        let catalog = method == "GET" && (url.path == "/v1/browse" || url.path == "/v1/schedule" || url.path.hasPrefix("/v1/shows/"))
+        if catalog { try await cooldown.check(url) }
         var request = URLRequest(url: url)
         if method == "POST", url.path == "/v1/playbacks" { request.timeoutInterval = 45 }
         if url.path == "/v1/device-timings" { request.timeoutInterval = 3 }
@@ -374,7 +375,7 @@ public final class SeikaiClient: Sendable {
         }
         if code == 429 || code == 503 {
             let delay = Self.retryDelay(http, fallback: 15)
-            if url.path == "/v1/browse" || url.path.hasPrefix("/v1/shows/") {
+            if catalog {
                 await cooldown.deferRead(url, seconds: delay)
             }
             throw SeikaiClientError.httpError(code, "Seikai is busy. Try again in \(delay) seconds.")

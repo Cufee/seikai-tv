@@ -439,7 +439,7 @@ struct RemoteMenuHost: ViewModifier {
                                 .foregroundStyle(TVStyle.textTertiary)
                                 .padding(.leading, 28)
                         }
-                        ForEach(menu.actions) { action in
+                        let rows = ForEach(menu.actions) { action in
                             Button {
                                 engine.menu = nil
                                 action.action()
@@ -455,8 +455,15 @@ struct RemoteMenuHost: ViewModifier {
                             }
                             .tvButtonStyle(TVRowButtonStyle())
                         }
+                        ViewThatFits(in: .vertical) {
+                            VStack(spacing: 10) { rows }
+                            ScrollView {
+                                VStack(spacing: 10) { rows }.padding(.vertical, 8)
+                            }
+                        }
                     }
                     .frame(width: 640)
+                    .frame(maxHeight: 860)
                     .padding(30)
                     .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(.ultraThinMaterial))
                 }

@@ -60,9 +60,12 @@ final class CatalogTests: XCTestCase {
         let media = try card.media(artwork: client.artwork)
         let episodes = [1, 4].map { AnimeEpisode(media: media, number: $0) }
         var opened = LibrarySnapshot.empty
-        let viewer = CatalogViewer(showId: "7", progress: [
+        let viewer = CatalogViewer(showId: "7", episodeCount: 2, progress: [
             "7:1": .init(positionMs: 99000, durationMs: 100000, completed: true)
         ], episodeId: "7:4", action: "next")
+        XCTAssertFalse(viewer.matches([episodes[0], AnimeEpisode(media: media, number: 2)]))
+        XCTAssertFalse(viewer.matches(episodes + [AnimeEpisode(media: media, number: 5)]))
+        XCTAssertTrue(viewer.matches(episodes))
         opened.applyViewer(viewer, for: 7, episodes: episodes, homeRead: 3)
         let home = CatalogHome(library: [], recent: [
             .init(show: card, episodeId: "7:1", positionMs: 20000, durationMs: 100000, completed: true)

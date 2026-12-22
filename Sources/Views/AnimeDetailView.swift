@@ -149,14 +149,13 @@ struct AnimeDetailView: View {
         }
 
         // Only the visible show follows a preview. Keep the existing focus and page.
-        if loadedEntry.freshness?.detailsPending == true,
-           let (freshEntry, freshEpisodes) = await appState.completePreview(for: anime.id),
-           !Task.isCancelled, !appState.isPlayerPresented {
-            entry = freshEntry
-            episodes = freshEpisodes
-            if !ranges.indices.contains(selectedRange) { selectedRange = max(0, ranges.count - 1) }
-            if !freshEpisodes.isEmpty { appState.loadEpisodeTitles(for: anime.id) }
-        }
+        guard loadedEntry.freshness?.detailsPending == true else { return }
+        let (freshEntry, freshEpisodes) = await appState.loadAnimeEntry(mediaId: anime.id, replacing: episodes)
+        guard let freshEntry, !Task.isCancelled, !appState.isPlayerPresented else { return }
+        entry = freshEntry
+        episodes = freshEpisodes
+        if !ranges.indices.contains(selectedRange) { selectedRange = max(0, ranges.count - 1) }
+        if !freshEpisodes.isEmpty { appState.loadEpisodeTitles(for: anime.id) }
     }
 
     // MARK: Header
@@ -230,6 +229,7 @@ struct AnimeDetailView: View {
         .tvButtonStyle(TVPillButtonStyle(isPrimary: true))
         .tvFocused($focus, equals: .play)
         .remoteDefaultFocus()
+        .remoteContextMenu(standaloneMovie && resuming ? restartActions(target) : [])
     }
 
     // MARK: Episodes
@@ -348,16 +348,20 @@ struct AnimeDetailView: View {
         .remotePlayPause {
             Task { await appState.play(anime: show, episode: episode, queue: episodes) }
         }
-        .remoteContextMenu((appState.resumePosition(mediaId: anime.id, episodeNumber: episode.episodeNumber) <= 0 ? [] : [
+        .remoteContextMenu((appState.resumePosition(mediaId: anime.id, episodeNumber: episode.episodeNumber) <= 0 ? [] : restartActions(episode)) + [
+            MenuAction(title: "Choose Source", systemImage: "server.rack") { choosingSource = episode },
+        ])
+    }
+
+    private func restartActions(_ episode: AnimeEpisode) -> [MenuAction] {
+        [
             MenuAction(title: "Resume", systemImage: "play.fill") {
                 Task { await appState.play(anime: show, episode: episode, queue: episodes) }
             },
             MenuAction(title: "Play from Beginning", systemImage: "arrow.counterclockwise") {
                 Task { await appState.play(anime: show, episode: episode, queue: episodes, fromBeginning: true) }
             },
-        ]) + [
-            MenuAction(title: "Choose Source", systemImage: "server.rack") { choosingSource = episode },
-        ])
+        ]
     }
 }
 

@@ -9,7 +9,7 @@ public struct LibrarySnapshot: Sendable {
     private(set) var episodeHistory: ContinuityWatchHistory = [:]
     private var completedEpisodes: Set<String> = []
     private var retainedShows: Set<Int> = []
-    private(set) var viewerTargets: [Int: (number: Int, homeRead: Int)] = [:]
+    private(set) var viewerTargets: [Int: (number: Int, count: Int, homeRead: Int)] = [:]
 
     public static let empty = LibrarySnapshot()
 
@@ -81,8 +81,8 @@ public struct LibrarySnapshot: Sendable {
                     kind: nil, timeUpdated: nil)
                 if save.completed { completedEpisodes.insert(key) }
             }
-            if key == viewer.episodeId, !viewer.progress.isEmpty {
-                viewerTargets[id] = (number, homeRead)
+            if key == viewer.episodeId, viewer.episodeCount == episodes.count, !viewer.progress.isEmpty {
+                viewerTargets[id] = (number, episodes.count, homeRead)
                 continuity[viewer.showId] = viewer.action == "resume" ? episodeHistory[key] : nil
             }
         }

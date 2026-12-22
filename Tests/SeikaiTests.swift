@@ -691,6 +691,19 @@ final class SeikaiContractTests: XCTestCase {
         XCTAssertEqual(schedule.airingToday.map(\.episode), [4, 5, 3, 2])
         XCTAssertEqual(items.last?.time, fall.end.addingTimeInterval(-1))
         XCTAssertEqual(schedule.pages["2026-11-01"]?.freshness?.stale, false)
+
+        // A busy UTC page must not consume a second request or block a different date.
+        RecordingProtocol.headers.withLock { $0 = ["Retry-After": "360"] }
+        RecordingProtocol.statuses.withLock { $0 = [503, 200] }
+        for _ in 0..<2 {
+            do {
+                _ = try await api.schedule(utcDate: "2026-11-03")
+                XCTFail("Expected the cooldown to hold")
+            } catch SeikaiClientError.httpError(503, _) {
+            } catch SeikaiClientError.unavailable {}
+        }
+        _ = try await api.schedule(utcDate: "2026-11-04")
+        XCTAssertEqual(RecordingProtocol.requests.withLock { $0.count }, 4)
     }
 
     func testContinueWatchingEditsUseOnlyTheViewersShowVisibilityEndpoint() async throws {
@@ -718,7 +731,7 @@ final class SeikaiContractTests: XCTestCase {
         let json = """
         {"show":{"id":"7","title":"Seven","year":2026,"format":"TV","status":"RELEASING","score":84},
          "episodes":[{"id":"7:1","number":1,"title":"One"},{"id":"7:2","number":2,"title":"Two"}],
-         "showId":"7","episodeId":"7:2","action":"resume","progress":{
+         "showId":"7","episodeCount":2,"episodeId":"7:2","action":"resume","progress":{
            "7:1":{"positionMs":99000,"durationMs":100000,"completed":true,"resumable":false},
            "7:2":{"positionMs":25000,"durationMs":100000,"completed":true,"resumable":true},
            "70:1":{"positionMs":50000,"durationMs":100000,"completed":true,"resumable":true}}}

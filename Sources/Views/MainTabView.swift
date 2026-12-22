@@ -68,13 +68,13 @@ struct OpenShowAction {
     /// How many show pages are open in this tab.
     var openPages = 0
     var open: (BaseAnime) -> Void = { _ in }
+    var collection: (DiscoverCollection) -> Void = { _ in }
 
     func callAsFunction(_ anime: BaseAnime) { open(anime) }
 }
 
 extension EnvironmentValues {
     @Entry var openShow = OpenShowAction()
-    @Entry var openCollection: (DiscoverCollection) -> Void = { _ in }
 }
 
 /// Posters, collections and the Home spotlight all push onto the same path.
@@ -111,8 +111,7 @@ struct ShowStack<Root: View>: View {
         // Around the stack, not its first page, so the posters on a show's page can open the card too.
         .quickDetailHost()
         .onChange(of: pages.isEmpty) { _, empty in appState.showDetails(!empty, in: tab) }
-        .environment(\.openShow, OpenShowAction(openPages: pages.count, open: push))
-        .environment(\.openCollection, push)
+        .environment(\.openShow, OpenShowAction(openPages: pages.count, open: push, collection: push))
         .remotePopHandler(isEnabled: !pages.isEmpty) { [depth = pages.count] in
             if depth > 0, pages.count == depth { pages.removeLast() }
         }
