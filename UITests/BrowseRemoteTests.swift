@@ -59,6 +59,18 @@ class ReplayRemoteTestCase: XCTestCase {
 }
 
 final class BrowseRemoteTests: ReplayRemoteTestCase {
+    func testBackDuringFirstShowPushKeepsHomeInFront() {
+        launchHome()
+        press(.right)
+        expectFocus("Episodes")
+        // Don't wait for the transition, episode list or initial focus to settle.
+        remote.press(.select)
+        remote.press(.menu)
+        XCTAssertTrue(element("show.title").waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.state, .runningForeground)
+        expectFocus("Episodes")
+    }
+
     func testContinueWatchingUpdatesHeroAndBackRestoresEpisodesFocus() {
         launchHome()
         // Progress writes can change which episode is first, but not the shows' list membership.

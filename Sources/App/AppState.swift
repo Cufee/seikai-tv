@@ -669,7 +669,7 @@ public final class AppState {
     // MARK: - Playback & In-Place Next Episode
 
     public func play(anime: BaseAnime, episode: AnimeEpisode? = nil, queue: [AnimeEpisode]? = nil,
-                     fromBeginning: Bool = false) async {
+                     fromBeginning: Bool = false, selection: (source: Release, choices: [Release])? = nil) async {
         guard isConnected, !isStartingStream else { return }
         playStarted = ProcessInfo.processInfo.systemUptime
         playGeneration += 1
@@ -709,7 +709,13 @@ public final class AppState {
         }
         pendingEpisode = selected
         loadEpisodeTitles(for: anime.id)
-        await findAndOpen(position: pendingResume)
+        if let selection {
+            availableSources = selection.choices
+            recordSelection(selection.source)
+            await open(selection.source, position: pendingResume)
+        } else {
+            await findAndOpen(position: pendingResume)
+        }
     }
 
     private func findAndOpen(position: Double?) async {
@@ -780,14 +786,14 @@ public final class AppState {
         isLoadingSources = false
         playerPresentationError = nil
         finishPlayback()
-        if manual {
-            if let resolution = source.videoResolution {
-                preferredResolution = resolution
-            }
-            playStarted = nil
-            sourceRecovery.recordManualSelection()
-        }
+        if manual { recordSelection(source) }
         await open(source, position: position, startPaused: startPaused)
+    }
+
+    private func recordSelection(_ source: Release) {
+        if let resolution = source.videoResolution { preferredResolution = resolution }
+        playStarted = nil
+        sourceRecovery.recordManualSelection()
     }
 
     private func open(_ source: Release, position: Double?, startPaused: Bool = false,

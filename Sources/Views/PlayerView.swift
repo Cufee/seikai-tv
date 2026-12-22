@@ -363,7 +363,7 @@ private struct SourcesPanel: View {
     }
 }
 
-private struct SourceRowLabel: View {
+struct SourceRowLabel: View {
     let source: Release
     let isCurrent: Bool
     @Environment(\.tvRowIsFocused) private var isFocused

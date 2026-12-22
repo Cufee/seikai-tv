@@ -5,6 +5,7 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(AppState.self) private var appState
     @Environment(AiringSchedule.self) private var schedule
+    @Environment(\.openCollection) private var openCollection
     @FocusState private var focus: Spot?
     @FocusState private var barFocus: DiscoverCategory?
     @FocusState private var retryFocused: Bool
@@ -313,6 +314,21 @@ struct DiscoverView: View {
             }
 
             Spacer(minLength: 0)
+
+            ActionMenu(actions: DiscoverShelfKind.allCases.map { kind in
+                let title = kind.title(in: catalog.season)
+                return MenuAction(title: title) {
+                    openCollection(DiscoverCollection(title: title, request: kind.request(in: catalog.season)))
+                }
+            }) { Label("All Lists", systemImage: "square.grid.2x2") }
+                .tvButtonStyle(CategoryPillStyle(isSelected: false))
+
+            ActionMenu(actions: AnimeGenre.all.map { genre in
+                MenuAction(title: genre) {
+                    openCollection(DiscoverCollection(title: genre, request: BrowseRequest(sort: .popular, genres: [genre])))
+                }
+            }) { Label("Genres", systemImage: "tag") }
+                .tvButtonStyle(CategoryPillStyle(isSelected: false))
         }
         .padding(.horizontal, TVStyle.edge)
         .padding(.top, 6)
@@ -360,6 +376,10 @@ struct DiscoverView: View {
                 )
                 .tvFocused($focus, equals: Spot(row: shelf.id.rawValue, anime: anime.id))
             }
+            Button("See All") {
+                openCollection(DiscoverCollection(title: shelf.title, request: shelf.id.request(in: shelf.season)))
+            }
+            .tvButtonStyle(TVPillButtonStyle())
         }
     }
 
@@ -550,6 +570,85 @@ struct DiscoverView: View {
             .foregroundStyle(TVStyle.textSecondary)
             .padding(.horizontal, TVStyle.edge)
             .padding(.vertical, 60)
+    }
+}
+
+struct DiscoverCollection: Hashable {
+    let title: String
+    let request: BrowseRequest
+}
+
+/// This page owns its results so opening a list never changes the viewer's Search filters.
+struct CollectionView: View {
+    let collection: DiscoverCollection
+    @Environment(AppState.self) private var appState
+    @State private var items: [BaseAnime] = []
+    @State private var page = 0
+    @State private var hasNext = true
+    @State private var loading = true
+    @State private var failure: String?
+    @FocusState private var moreFocused: Bool
+    @FocusState private var focus: Int?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 36) {
+                Text(collection.title)
+                    .font(.system(size: 48, weight: .bold))
+                    .padding(.horizontal, TVStyle.edge)
+                TVFocusGrid(items, columns: PosterGrid.columns) { anime in
+                    PosterLink(anime: anime, score: Format.score(anime.meanScore))
+                        .tvFocused($focus, equals: anime.id)
+                }
+                HStack(spacing: 24) {
+                    if let failure { Text(failure) }
+                    if hasNext, page > 0 || failure != nil {
+                        Button(failure == nil ? "Load More" : "Try Again") {
+                            loading = true
+                        }
+                        .tvButtonStyle(TVPillButtonStyle())
+                        .remoteFocused($moreFocused)
+                    } else if items.isEmpty && !hasNext {
+                        Text("No titles in this list yet.").remoteFocusable()
+                    }
+                    if loading { ProgressView() }
+                }
+                .padding(.horizontal, TVStyle.edge)
+            }
+            .padding(.vertical, 60)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.never)
+        .ignoresSafeArea(edges: .horizontal)
+        .background(Theme.canvas.ignoresSafeArea())
+        .hidesTabBar()
+        .task(id: loading) {
+            if loading { await load() }
+        }
+    }
+
+    private func load() async {
+        let client = appState.client
+        var request = collection.request
+        request.page = page + 1
+        do {
+            let result = try await client.browse(request)
+            guard !Task.isCancelled, client === appState.client else { return }
+            if result.items.isEmpty, result.freshness?.stale == true {
+                throw SeikaiClientError.unavailable("This list is still refreshing.")
+            }
+            var seen = Set(items.map(\.id))
+            let additions = result.items.filter { seen.insert($0.id).inserted }
+            items += additions
+            hasNext = result.hasNext
+            if page == 0 || moreFocused { focus = additions.first?.id ?? items.last?.id }
+            page = request.page
+            failure = nil
+        } catch {
+            guard !Task.isCancelled, client === appState.client else { return }
+            failure = SeikaiClientError.viewerMessage(for: error, host: client.host)
+        }
+        loading = false
     }
 }
 

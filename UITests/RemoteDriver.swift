@@ -7,6 +7,7 @@ import XCTest
 ///
 ///     launch
 ///     press down 2        (up, down, left, right, select, menu, playPause)
+///     rapid select menu   (no wait for the push animation)
 ///     hold select 1.2
 ///     wait 1.5
 ///     shot home_focused   (PNG in the shots directory)
@@ -37,6 +38,8 @@ final class RemoteDriver: XCTestCase {
                 app.launch()
             case "activate":
                 app.activate()
+            case "rapid":
+                for name in arguments { remote.press(try button(name)) }
             case "press":
                 let count = arguments.count > 1 ? Int(arguments[1]) ?? 1 : 1
                 for _ in 0..<count {

@@ -31,8 +31,10 @@ struct ScheduleTabs: ViewModifier {
                 guard let day else { return }
                 // Skip transient stops when crossing the tab bar or changing dates.
                 do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-                guard client === appState.client else { return }
-                await schedule.load(day, using: client)
+                while !Task.isCancelled, client === appState.client {
+                    await schedule.load(day, using: client)
+                    do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                }
             }
     }
 
@@ -180,7 +182,19 @@ struct ScheduleView: View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 32) {
                 header(day.start)
-                ScheduleStatus(day: day, empty: items.isEmpty, mine: schedule.mine)
+                if schedule.mine, appState.library.isEmpty, appState.libraryPhase != .loaded {
+                    if case .failed(let message) = appState.libraryPhase {
+                        HStack {
+                            Text(message)
+                            Button("Retry Library") { Task { await appState.refreshAll() } }
+                                .tvButtonStyle(TVPillButtonStyle())
+                        }.padding(.horizontal, TVStyle.edge)
+                    } else {
+                        ProgressView("Loading your list…").padding(.horizontal, TVStyle.edge)
+                    }
+                } else {
+                    ScheduleStatus(day: day, empty: items.isEmpty, mine: schedule.mine)
+                }
                 ForEach(Period.allCases, id: \.self) { period in
                     if let airings = periods[period] {
                         Text(period.rawValue)

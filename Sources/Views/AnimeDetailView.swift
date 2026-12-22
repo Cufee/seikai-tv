@@ -10,6 +10,8 @@ struct AnimeDetailView: View {
     @State private var selectedRange = 0
     @State private var didPickInitialRange = false
     @State private var showSynopsis = false
+    @State private var choosingSource: AnimeEpisode?
+    @State private var pendingPlay: (() -> Void)?
     @State private var scrolledEpisode: AnimeEpisode.ID?
     @State private var retryCount = 0
     @FocusState private var focus: FocusTarget?
@@ -17,10 +19,13 @@ struct AnimeDetailView: View {
     @State private var didClaimFocus = false
 
     private enum FocusTarget: Hashable {
-        case play, list, synopsis, episode(Int), related(Int)
+        case play, list, sources, synopsis, episode(Int), related(Int)
     }
 
     private var show: BaseAnime { entry?.media ?? anime }
+    private var standaloneMovie: Bool {
+        show.format == "MOVIE" && (episodes.isEmpty || (episodes.count == 1 && episodes.first?.episodeNumber == 1))
+    }
 
     private var nextUp: AnimeEpisode? {
         appState.nextUpEpisode(mediaId: anime.id, entry: entry, episodes: episodes, anime: show)
@@ -66,7 +71,8 @@ struct AnimeDetailView: View {
             guard let newValue else { return }
             // Down from the synopsis lands on it too, not on whichever button sits under the text.
             let fromBelow: Bool = if case .episode = lastFocus { true } else { false }
-            if nextUp != nil, (fromBelow && (newValue == .list || newValue == .synopsis)) || (lastFocus == .synopsis && newValue == .list) {
+            let secondary = newValue == .list || newValue == .sources
+            if nextUp != nil, (fromBelow && (secondary || newValue == .synopsis)) || (lastFocus == .synopsis && secondary) {
                 lastFocus = .play
                 // Deferred a turn; skipped if focus moved on meanwhile (a quick second press).
                 Task { @MainActor in if focus == newValue { focus = .play } }
@@ -85,6 +91,25 @@ struct AnimeDetailView: View {
         }
         .remoteSheet(isPresented: $showSynopsis) {
             SynopsisSheet(title: show.displayTitle, text: show.description ?? "")
+        }
+        .remoteCover(item: $choosingSource, onDismiss: {
+            pendingPlay?()
+            pendingPlay = nil
+        }) { episode in
+            let client = appState.client
+            ReleasePicker(client: client, show: show, episode: episode, movie: standaloneMovie) { source, choices in
+                if let source {
+                    // The player is another cover. Present it only after this one closes.
+                    pendingPlay = {
+                        Task {
+                            guard client === appState.client else { return }
+                            await appState.play(anime: show, episode: episode, queue: episodes, selection: (source, choices))
+                        }
+                    }
+                }
+                choosingSource = nil
+            }
+            .presentationBackground(.ultraThinMaterial)
         }
     }
 
@@ -172,6 +197,13 @@ struct AnimeDetailView: View {
                     if let target = nextUp { playButton(target) }
                     ListStatusMenu(mediaID: anime.id)
                         .tvFocused($focus, equals: .list)
+                    if let target = nextUp {
+                        Button { choosingSource = target } label: {
+                            Label("Sources", systemImage: "server.rack")
+                        }
+                        .tvButtonStyle(TVPillButtonStyle())
+                        .tvFocused($focus, equals: .sources)
+                    }
                 }
             }
             .padding(.horizontal, TVStyle.edge)
@@ -184,11 +216,12 @@ struct AnimeDetailView: View {
 
     private func playButton(_ target: AnimeEpisode) -> some View {
         let minutesLeft = appState.minutesLeft(mediaId: anime.id, episodeNumber: target.episodeNumber)
-        let verb = minutesLeft != nil ? "Resume" : "Play"
+        let replay = standaloneMovie && appState.library.isCompleted(mediaId: show.id, episodeNumber: target.episodeNumber)
+        let verb = minutesLeft != nil ? "Resume" : (replay ? "Play Again" : "Play")
         let title = (episodes.count <= 1 ? verb : "\(verb) E\(target.episodeNumber)")
             + (minutesLeft.map { "  ·  \($0) min left" } ?? "")
         return Button {
-            Task { await appState.play(anime: show, episode: target, queue: episodes) }
+            Task { await appState.play(anime: show, episode: target, queue: episodes, fromBeginning: replay && minutesLeft == nil) }
         } label: {
             Label(title, systemImage: "play.fill")
         }
@@ -218,11 +251,11 @@ struct AnimeDetailView: View {
             .padding(.horizontal, TVStyle.edge)
         case .loaded:
             if episodes.isEmpty {
-                Text(show.status == "NOT_YET_RELEASED" ? "Episodes appear here once this show starts airing." : "No episodes are listed for this title yet.")
+                Text(standaloneMovie ? "Not available yet" : (show.status == "NOT_YET_RELEASED" ? "Episodes appear here once this show starts airing." : "No episodes are listed for this title yet."))
                     .font(.system(size: 27))
                     .foregroundStyle(TVStyle.textSecondary)
                     .padding(.horizontal, TVStyle.edge)
-            } else {
+            } else if !standaloneMovie {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .center, spacing: 28) {
                         Text(episodes.count == 1 ? "Episode" : "Episodes")
@@ -313,16 +346,73 @@ struct AnimeDetailView: View {
         .remotePlayPause {
             Task { await appState.play(anime: show, episode: episode, queue: episodes) }
         }
-        // Only a started episode has a choice to offer; holding Select on any other would open a menu
-        // repeating what Select does.
-        .remoteContextMenu(appState.resumePosition(mediaId: anime.id, episodeNumber: episode.episodeNumber) <= 0 ? [] : [
+        .remoteContextMenu((appState.resumePosition(mediaId: anime.id, episodeNumber: episode.episodeNumber) <= 0 ? [] : [
             MenuAction(title: "Resume", systemImage: "play.fill") {
                 Task { await appState.play(anime: show, episode: episode, queue: episodes) }
             },
             MenuAction(title: "Play from Beginning", systemImage: "arrow.counterclockwise") {
                 Task { await appState.play(anime: show, episode: episode, queue: episodes, fromBeginning: true) }
             },
+        ]) + [
+            MenuAction(title: "Choose Source", systemImage: "server.rack") { choosingSource = episode },
         ])
+    }
+}
+
+private struct ReleasePicker: View {
+    let client: SeikaiClient
+    let show: BaseAnime
+    let episode: AnimeEpisode
+    let movie: Bool
+    let finish: (Release?, [Release]) -> Void
+    @State private var choices: [Release] = []
+    @State private var failure: String?
+    @State private var attempt = 0
+    @FocusState private var focused: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            Text("Choose Source").font(.system(size: 44, weight: .bold))
+            Text(movie ? show.displayTitle : "\(show.displayTitle) · Episode \(episode.episodeNumber)")
+                .font(.system(size: 28)).foregroundStyle(TVStyle.textSecondary)
+            if let failure {
+                Text(failure)
+                Button("Try Again") { attempt += 1 }.tvButtonStyle(TVPillButtonStyle())
+            } else if choices.isEmpty {
+                ProgressView("Finding releases…")
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(choices) { source in
+                            Button { finish(source, choices) } label: {
+                                SourceRowLabel(source: source, isCurrent: false).padding(.vertical, 16)
+                            }
+                            .tvButtonStyle(TVRowButtonStyle(multiline: true))
+                            .tvFocused($focused, equals: source.id)
+                        }
+                    }
+                    .padding(16)
+                }
+                .frame(maxHeight: 560)
+            }
+            Button("Cancel") { finish(nil, []) }.tvButtonStyle(TVPillButtonStyle())
+        }
+        .frame(width: 1220, alignment: .leading)
+        .padding(52)
+        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 40))
+        .task(id: attempt) {
+            failure = nil
+            do {
+                let items = try await client.releases("\(show.id):\(episode.episodeNumber)")
+                guard !Task.isCancelled else { return }
+                choices = items
+                if items.isEmpty { failure = "No releases found." }
+                focused = items.first?.id
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = SeikaiClientError.viewerMessage(for: error, host: client.host)
+            }
+        }
     }
 }
 

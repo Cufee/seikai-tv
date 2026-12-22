@@ -70,8 +70,11 @@ extension View {
     /// Full-screen pages such as the Remote Input Tester.
     func hidesTabBar() -> some View { toolbar(.hidden, for: .tabBar) }
 
-    /// Back pops this navigation stack's top page. tvOS's NavigationStack does that itself.
-    func remotePopHandler(isEnabled: Bool, pop: @escaping () -> Void) -> some View { self }
+    /// During a push the destination doesn't own focus yet. Without a handler on the
+    /// stack, a quick Back reaches the system and backgrounds the entire app.
+    func remotePopHandler(isEnabled: Bool, pop: @escaping () -> Void) -> some View {
+        onExitCommand(perform: isEnabled ? pop : nil)
+    }
 
     func remotePlayPause(_ action: @escaping () -> Void) -> some View { onPlayPauseCommand(perform: action) }
 

@@ -74,6 +74,7 @@ struct OpenShowAction {
 
 extension EnvironmentValues {
     @Entry var openShow = OpenShowAction()
+    @Entry var openCollection: (DiscoverCollection) -> Void = { _ in }
 }
 
 /// A tab's navigation stack. Its show pages are the entries of one list, in the order they were
@@ -88,7 +89,7 @@ struct ShowStack<Root: View>: View {
     @Environment(AppState.self) private var appState
     let tab: AppState.AppTab
     @ViewBuilder var root: () -> Root
-    @State private var pages: [BaseAnime] = []
+    @State private var pages = NavigationPath()
 
     var body: some View {
         NavigationStack(path: $pages) {
@@ -96,11 +97,21 @@ struct ShowStack<Root: View>: View {
                 .navigationDestination(for: BaseAnime.self) { anime in
                     AnimeDetailView(anime: anime)
                 }
+                .navigationDestination(for: DiscoverCollection.self) { collection in
+                    CollectionView(collection: collection)
+                }
         }
+        #if os(tvOS)
+        // A Back during the first push interrupts tvOS's focus handoff and loses the original poster.
+        .transaction(value: pages.count) { $0.disablesAnimations = true }
+        #endif
         // Around the stack, not its first page, so the posters on a show's page can open the card too.
         .quickDetailHost()
         .onChange(of: pages.isEmpty) { _, empty in appState.showDetails(!empty, in: tab) }
         .environment(\.openShow, OpenShowAction(openPages: pages.count) { pages.append($0) })
-        .remotePopHandler(isEnabled: !pages.isEmpty) { pages.removeLast() }
+        .environment(\.openCollection) { pages.append($0) }
+        .remotePopHandler(isEnabled: !pages.isEmpty) { [depth = pages.count] in
+            if depth > 0, pages.count == depth { pages.removeLast() }
+        }
     }
 }

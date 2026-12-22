@@ -146,7 +146,7 @@ public struct CatalogFreshness: Equatable, Sendable {
     }
 }
 
-struct BrowseRequest: Sendable {
+struct BrowseRequest: Hashable, Sendable {
     let sort: SearchSort
     var page = 1
     var query: String = ""
