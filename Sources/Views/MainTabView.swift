@@ -77,9 +77,7 @@ extension EnvironmentValues {
     @Entry var openCollection: (DiscoverCollection) -> Void = { _ in }
 }
 
-/// A tab's navigation stack. Its show pages are the entries of one list, in the order they were
-/// opened, and everything that opens a show adds to that list: a poster (a `NavigationLink` with the
-/// show as its value) or `openShow` from the environment.
+/// Posters, collections and the Home spotlight all push onto the same path.
 ///
 /// Do not open a show with `navigationDestination(item:)` or `(isPresented:)`. SwiftUI keeps such a
 /// page in front of every page pushed after it: selecting a prequel on a season's page that had been
@@ -91,6 +89,15 @@ struct ShowStack<Root: View>: View {
     @ViewBuilder var root: () -> Root
     @State private var pages = NavigationPath()
 
+    private func push<Page: Hashable>(_ page: Page) {
+        #if os(tvOS)
+        // Finish the focus handoff before a fast Back can interrupt the first push.
+        withTransaction(\.disablesAnimations, true) { pages.append(page) }
+        #else
+        pages.append(page)
+        #endif
+    }
+
     var body: some View {
         NavigationStack(path: $pages) {
             root()
@@ -101,15 +108,11 @@ struct ShowStack<Root: View>: View {
                     CollectionView(collection: collection)
                 }
         }
-        #if os(tvOS)
-        // A Back during the first push interrupts tvOS's focus handoff and loses the original poster.
-        .transaction(value: pages.count) { $0.disablesAnimations = true }
-        #endif
         // Around the stack, not its first page, so the posters on a show's page can open the card too.
         .quickDetailHost()
         .onChange(of: pages.isEmpty) { _, empty in appState.showDetails(!empty, in: tab) }
-        .environment(\.openShow, OpenShowAction(openPages: pages.count) { pages.append($0) })
-        .environment(\.openCollection) { pages.append($0) }
+        .environment(\.openShow, OpenShowAction(openPages: pages.count, open: push))
+        .environment(\.openCollection, push)
         .remotePopHandler(isEnabled: !pages.isEmpty) { [depth = pages.count] in
             if depth > 0, pages.count == depth { pages.removeLast() }
         }

@@ -322,7 +322,7 @@ struct PosterLink: View {
     }
 
     var body: some View {
-        NavigationLink(value: anime) {
+        Button { showQuickDetail.details(anime) } label: {
             if let rank {
                 RankedPosterLabel(rank: rank, anime: anime, subtitle: subtitle, badge: badge, score: score)
             } else {

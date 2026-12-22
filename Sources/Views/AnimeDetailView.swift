@@ -216,12 +216,14 @@ struct AnimeDetailView: View {
 
     private func playButton(_ target: AnimeEpisode) -> some View {
         let minutesLeft = appState.minutesLeft(mediaId: anime.id, episodeNumber: target.episodeNumber)
-        let replay = standaloneMovie && appState.library.isCompleted(mediaId: show.id, episodeNumber: target.episodeNumber)
-        let verb = minutesLeft != nil ? "Resume" : (replay ? "Play Again" : "Play")
+        let replay = standaloneMovie && (appState.library.isCompleted(mediaId: show.id, episodeNumber: target.episodeNumber)
+            || appState.listStatus(for: show.id) == "COMPLETED")
+        let resuming = appState.resumePosition(mediaId: show.id, episodeNumber: target.episodeNumber) > 0
+        let verb = resuming ? "Resume" : (replay ? "Play Again" : "Play")
         let title = (episodes.count <= 1 ? verb : "\(verb) E\(target.episodeNumber)")
             + (minutesLeft.map { "  ·  \($0) min left" } ?? "")
         return Button {
-            Task { await appState.play(anime: show, episode: target, queue: episodes, fromBeginning: replay && minutesLeft == nil) }
+            Task { await appState.play(anime: show, episode: target, queue: episodes, fromBeginning: replay && !resuming) }
         } label: {
             Label(title, systemImage: "play.fill")
         }
