@@ -235,6 +235,10 @@ public final class SeikaiClient: Sendable {
         _ = try await request(Self.resolve("/v1/progress/\(episode)"), method: "PUT", body: JSONEncoder().encode(update))
     }
 
+    func setContinueWatchingHidden(_ hidden: Bool, mediaId: Int) async throws {
+        _ = try await request(Self.resolve("/v1/me/continue-watching/\(mediaId)"), method: hidden ? "DELETE" : "PUT")
+    }
+
     func stop(_ id: String) async throws {
         try await write("/v1/playbacks/\(id)", method: "DELETE")
     }

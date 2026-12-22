@@ -8,6 +8,7 @@ public struct LibrarySnapshot: Sendable {
     private var entries: [Int: LibraryCollectionEntry] = [:]
     private(set) var episodeHistory: ContinuityWatchHistory = [:]
     private var completedEpisodes: Set<String> = []
+    private var hiddenShows: Set<Int> = []
 
     public static let empty = LibrarySnapshot()
 
@@ -49,6 +50,31 @@ public struct LibrarySnapshot: Sendable {
                 continueWatching.append(AnimeEpisode(media: media, number: number,
                                                       thumbnail: artwork("/v1/thumbnails/\(save.episodeId)/saved")))
             }
+        }
+    }
+
+    mutating func setContinueWatchingHidden(_ hidden: Bool, episode: AnimeEpisode, at index: Int) {
+        guard let id = episode.baseAnime?.id else { return }
+        if hidden {
+            hiddenShows.insert(id)
+            continueWatching.removeAll { $0.baseAnime?.id == id }
+        } else {
+            hiddenShows.remove(id)
+            guard !continueWatching.contains(where: { $0.baseAnime?.id == id }) else { return }
+            continueWatching.insert(episode, at: min(index, continueWatching.count))
+        }
+    }
+
+    /// Home omits hidden saves, but the show's page still needs their progress. Never copy shelf
+    /// membership: a new save can put the show back, including on a different device.
+    mutating func retainHiddenHistory(from previous: LibrarySnapshot) {
+        hiddenShows = previous.hiddenShows
+        for (key, save) in previous.episodeHistory where hiddenShows.contains(save.mediaId) && episodeHistory[key] == nil {
+            episodeHistory[key] = save
+            if previous.completedEpisodes.contains(key) { completedEpisodes.insert(key) }
+        }
+        for id in hiddenShows where continuity[String(id)] == nil {
+            continuity[String(id)] = previous.continuity[String(id)]
         }
     }
 

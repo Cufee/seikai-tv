@@ -42,6 +42,83 @@ extension SeikaiClient {
         let items = try response.items.map { try $0.media(artwork: artwork) }
         return (items, response.page, response.hasNext && response.page < 1000, response.freshness)
     }
+
+    func schedule(utcDate: String) async throws -> SchedulePage {
+        struct Response: Decodable, Sendable {
+            struct Item: Decodable, Sendable {
+                let show: CatalogShow
+                let episode: Int
+                let airingAt: Int64
+            }
+            let items: [Item]
+            let stale: Bool?
+            let asOf: String?
+        }
+
+        // get() reports 202 as unavailable outside browse and detail. Schedule's
+        // worker advertises a three-second poll; don't poll 429/503 responses.
+        for attempt in 0...12 {
+            do {
+                let response: Response = try await get("/v1/schedule", query: [.init(name: "date", value: utcDate)])
+                if !response.items.isEmpty || response.stale != true {
+                    let items = try response.items.map {
+                        Airing(anime: try $0.show.media(artwork: artwork), episode: $0.episode,
+                               time: Date(timeIntervalSince1970: Double($0.airingAt)))
+                    }
+                    return SchedulePage(items: items, freshness: CatalogFreshness(stale: response.stale, asOf: response.asOf))
+                }
+            } catch SeikaiClientError.unavailable where attempt < 12 {
+                // A queued day or a stale empty page may still be refreshing.
+            }
+            if attempt < 12 { try await Task.sleep(for: .seconds(3)) }
+        }
+        throw SeikaiClientError.unavailable("The schedule is still refreshing. Try again in a moment.")
+    }
+}
+
+struct Airing: Identifiable, Sendable {
+    let anime: BaseAnime
+    let episode: Int
+    let time: Date
+
+    var id: String { "\(anime.id):\(episode):\(Int(time.timeIntervalSince1970))" }
+}
+
+struct SchedulePage: Sendable {
+    let items: [Airing]
+    let freshness: CatalogFreshness?
+    let loadedAt = Date()
+}
+
+/// The public endpoint takes a UTC date, while a viewer chooses a local calendar day.
+struct ScheduleDay: Hashable, Sendable {
+    let start: Date
+    let end: Date
+
+    init(_ date: Date, calendar: Calendar = .current) {
+        let interval = calendar.dateInterval(of: .day, for: date)!
+        start = interval.start
+        end = interval.end
+    }
+
+    var utcDates: [String] {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        var dates: [String] = []
+        var midnight = utc.startOfDay(for: start)
+        while midnight < end {
+            dates.append(midnight.ISO8601Format(.iso8601.year().month().day()))
+            midnight = utc.date(byAdding: .day, value: 1, to: midnight)!
+        }
+        return dates
+    }
+
+    func airings(in pages: [String: SchedulePage]) -> [Airing] {
+        var seen = Set<String>()
+        return utcDates.compactMap { pages[$0] }.flatMap(\.items).filter {
+            start <= $0.time && $0.time < end && seen.insert($0.id).inserted
+        }.sorted { $0.time < $1.time }
+    }
 }
 
 /// The server's assessment at fetch time. A stale page is still a usable response.
@@ -74,7 +151,8 @@ struct BrowseRequest: Sendable {
     var page = 1
     var query: String = ""
     var genres: [String] = []
-    var season: AnimeSeason?
+    var season: AnimeSeason.Name?
+    var year: Int?
     var status: String?
     var format: String?
     var minScore: Int?
@@ -83,14 +161,19 @@ struct BrowseRequest: Sendable {
         var items = [URLQueryItem(name: "sort", value: sort.apiSort), URLQueryItem(name: "page", value: String(page))]
         if !query.isEmpty { items.append(URLQueryItem(name: "q", value: query)) }
         items += genres.map { URLQueryItem(name: "genre", value: $0) }
-        if let season {
-            items.append(URLQueryItem(name: "season", value: season.name.rawValue))
-            items.append(URLQueryItem(name: "year", value: String(season.year)))
-        }
+        if let season { items.append(URLQueryItem(name: "season", value: season.rawValue)) }
+        if let year { items.append(URLQueryItem(name: "year", value: String(year))) }
         if let status { items.append(URLQueryItem(name: "status", value: status)) }
         if let format { items.append(URLQueryItem(name: "format", value: format)) }
         if let minScore { items.append(URLQueryItem(name: "minScore", value: String(minScore))) }
         return items
+    }
+}
+
+extension BrowseRequest {
+    /// Discover always requests a specific season and year together.
+    init(sort: SearchSort, season: AnimeSeason, status: String? = nil, minScore: Int? = nil) {
+        self.init(sort: sort, season: season.name, year: season.year, status: status, minScore: minScore)
     }
 }
 
@@ -200,8 +283,14 @@ struct CatalogDetail: Decodable, Sendable {
         let title: String
     }
 
+    struct Related: Decodable, Sendable {
+        let relation: String
+        let show: CatalogShow
+    }
+
     let show: CatalogShow
     let episodes: [Episode]
+    let related: [Related]?
     let stale: Bool?
     let asOf: String?
     let detailsPending: Bool?
@@ -219,7 +308,14 @@ struct CatalogDetail: Decodable, Sendable {
             return AnimeEpisode(media: media, number: episode.number, title: episode.title,
                                 thumbnail: artwork("/v1/thumbnails/\(episode.id)"))
         }
-        return (AnimeEntry(freshness: freshness, mediaId: id, media: media, listData: nil, episodes: queue, nextEpisode: nil), queue)
+        var seen: Set = [id]
+        let titles = (related ?? []).compactMap { item -> AnimeEntry.Related? in
+            guard let anime = try? item.show.media(artwork: artwork), seen.insert(anime.id).inserted else { return nil }
+            return AnimeEntry.Related(anime: anime, relation: item.relation)
+        }.sorted { ($0.anime.seasonYear ?? .max) < ($1.anime.seasonYear ?? .max) }
+        let entry = AnimeEntry(freshness: freshness, mediaId: id, media: media, listData: nil, episodes: queue, nextEpisode: nil,
+                               otherSeasons: titles.filter(\.isSeason), otherMedia: titles.filter { !$0.isSeason })
+        return (entry, queue)
     }
 }
 

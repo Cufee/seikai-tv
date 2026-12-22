@@ -5,13 +5,13 @@ extension AppState.AppTab {
     /// In the order the three apps share (TVNavRole): Home, what to browse, the viewer's own, Settings,
     /// Search last.
     static var barOrder: [AppState.AppTab] {
-        [.home, .discover, .library, .settings, .search].tvNavOrdered(by: \.navRole)
+        [.home, .discover, .schedule, .library, .settings, .search].tvNavOrdered(by: \.navRole)
     }
 
     var navRole: TVNavRole {
         switch self {
         case .home: .home
-        case .discover: .browse
+        case .discover, .schedule: .browse
         case .library: .personal
         case .settings: .settings
         case .search: .search
@@ -24,6 +24,7 @@ extension AppState.AppTab {
         case .home: "Home"
         case .library: "Library"
         case .discover: "Discover"
+        case .schedule: "Schedule"
         case .settings: "Settings"
         }
     }
@@ -34,6 +35,7 @@ extension AppState.AppTab {
         case .home: "house"
         case .library: "rectangle.stack"
         case .discover: "sparkles"
+        case .schedule: "calendar"
         case .settings: "gearshape"
         }
     }
@@ -45,13 +47,20 @@ extension AppState.AppTab {
         case .home: ShowStack(tab: self) { HomeView() }
         case .library: ShowStack(tab: self) { LibraryView() }
         case .discover: ShowStack(tab: self) { DiscoverView() }
+        case .schedule: ShowStack(tab: self) { ScheduleView() }
         case .settings: NavigationStack { SettingsView() }
         }
     }
 }
 
 struct MainTabView: View {
-    var body: some View { AppTabs() }
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        AppTabs()
+            .modifier(ScheduleTabs())
+            .id(ObjectIdentifier(appState.client))
+    }
 }
 
 /// Opens a show's page on top of whatever the tab is showing.

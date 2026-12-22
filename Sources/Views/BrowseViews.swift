@@ -28,7 +28,8 @@ struct PosterGrid: View {
 struct SearchView: View {
     @Environment(AppState.self) private var appState
     @FocusState private var focusedControl: Control?
-    /// Clear All's target: focus moves to this genre first, and the filters clear once it is there,
+    @State private var showingFilters = false
+    /// Clear All's target: focus moves to a permanent control first, and the filters clear once it is there,
     /// so the Clear button never vanishes while it holds focus (tvOS then drops focus altogether).
     @State private var focusAfterClear: Control?
     /// Set for a moment after clearing, while tvOS may drop focus as the filters rebuild; any move by the
@@ -36,6 +37,7 @@ struct SearchView: View {
     @State private var refocusAfterClear: Control?
 
     private enum Control: Hashable {
+        case filters
         case genre(String)
         case sort(SearchSort)
         case clear
@@ -46,11 +48,11 @@ struct SearchView: View {
     }
 
     private var search: SearchCatalog { appState.search }
+    private var filterCount: Int { search.selectedGenres.count + search.criteria.filters.labels.count }
 
     private var clearTitle: String {
-        if !search.selectedGenres.isEmpty && search.hasQuery { return "Clear All" }
-        if !search.selectedGenres.isEmpty { return "Clear Filters" }
-        return "Clear"
+        guard filterCount > 0 else { return "Clear" }
+        return search.hasQuery ? "Clear All" : "Clear Filters"
     }
 
     var body: some View {
@@ -95,12 +97,29 @@ struct SearchView: View {
             ),
             prompt: Text("Anime titles")
         )
+        .remoteSheet(isPresented: $showingFilters) {
+            SearchFilterSheet(filters: search.criteria.filters) { filters in
+                showingFilters = false
+                if let filters {
+                    search.setFilters(filters, using: appState.client)
+                } else {
+                    appState.clearSearchFilters(includeQuery: false)
+                }
+            }
+        }
     }
 
     private var genreBar: some View {
         ScrollView(.horizontal) {
             // Room for the 74/66 focus lift of the widest chips ("Psychological" with its checkmark).
             HStack(spacing: 20) {
+                Button { showingFilters = true } label: {
+                    Label(filterCount == 0 ? "Filters" : "Filters (\(filterCount))", systemImage: "slider.horizontal.3")
+                }
+                .tvButtonStyle(SearchFilterPillStyle(isSelected: filterCount > 0, filledAtRest: true))
+                .tvFocused($focusedControl, equals: .filters)
+                .accessibilityIdentifier("search.filters")
+
                 ForEach(AnimeGenre.all, id: \.self) { genre in
                     let isSelected = search.selectedGenres.contains(genre)
                     Button {
@@ -236,7 +255,7 @@ struct SearchView: View {
                 Text(emptyHint)
                     .font(.system(size: 27))
                     .foregroundStyle(TVStyle.textSecondary)
-                if !search.selectedGenres.isEmpty {
+                if filterCount > 0 {
                     Button(clearTitle) {
                         clearAllFilters()
                     }
@@ -277,6 +296,7 @@ struct SearchView: View {
     }
 
     private var emptyHint: String {
+        if search.criteria.filters != SearchFilters() { return "Try removing a filter or lowering the minimum score." }
         if search.hasQuery && !search.selectedGenres.isEmpty {
             return "Try removing a genre, or check the spelling."
         }
@@ -292,7 +312,7 @@ struct SearchView: View {
     }
 
     private func clearAllFilters() {
-        let target = Control.genre(search.selectedGenres.first ?? AnimeGenre.all[0])
+        let target = search.selectedGenres.first.map(Control.genre) ?? .filters
         focusAfterClear = target
         focusedControl = target
         Task { @MainActor in
@@ -309,7 +329,7 @@ struct SearchView: View {
         focusedControl = target
         #if os(tvOS)
         // Clearing the title also resets the search field, and tvOS can drop focus while the filters
-        // rebuild: for a second, put it back on the genre whenever it is lost. A move by the viewer (an
+        // rebuild: for a second, put it back on the target whenever it is lost. A move by the viewer (an
         // arrow, or focus on another control) ends this, so it never takes focus from where they went.
         refocusAfterClear = target
         Task { @MainActor in
@@ -321,6 +341,82 @@ struct SearchView: View {
             if refocusAfterClear == target { refocusAfterClear = nil }
         }
         #endif
+    }
+}
+
+private struct SearchFilterSheet: View {
+    @State private var filters: SearchFilters
+    @State private var year: String
+    @State private var score: String
+    let apply: (SearchFilters?) -> Void
+
+    init(filters: SearchFilters, apply: @escaping (SearchFilters?) -> Void) {
+        self.filters = filters
+        year = filters.year.map(String.init) ?? ""
+        score = filters.minScore.map(String.init) ?? ""
+        self.apply = apply
+    }
+
+    var body: some View {
+        VStack(spacing: 40) {
+            Text("Filters").font(.title2.bold())
+            HStack(spacing: 28) {
+                menu("Format", $filters.format, SearchFilters.formats)
+                menu("Status", $filters.status, SearchFilters.statuses)
+                menu("Season", $filters.season, AnimeSeason.Name.allCases.map { ($0, $0.title) })
+            }
+            .tvFocusSection()
+
+            // Left and Right edit the text on Mac; Up and Down move between fields.
+            numberField("Year (1900–2100)", text: $year)
+            numberField("Minimum score (0–100)", text: $score)
+
+            let valid = (year.isEmpty || (1900...2100).contains(Int(year) ?? -1))
+                && (score.isEmpty || (0...100).contains(Int(score) ?? -1))
+            HStack(spacing: 32) {
+                Button("Clear Filters") { apply(nil) }
+                    .tvButtonStyle(TVPillButtonStyle())
+                Button("Apply Filters") {
+                    guard valid else { return }
+                    filters.year = Int(year)
+                    filters.minScore = Int(score)
+                    apply(filters)
+                }
+                .tvButtonStyle(TVPillButtonStyle(isPrimary: true))
+                .disabled(!valid)
+                .opacity(valid ? 1 : 0.4)
+            }
+            .tvFocusSection()
+        }
+        .padding(64)
+    }
+
+    private func menu<Value: Equatable>(_ title: String, _ selection: Binding<Value?>,
+                                        _ options: [(Value, String)]) -> some View {
+        let choices = [(nil as Value?, "Any")] + options.map { (Optional($0.0), $0.1) }
+        let actions = choices.map { value, label in
+            MenuAction(title: label, isChecked: selection.wrappedValue == value) { selection.wrappedValue = value }
+        }
+        let value = options.first { $0.0 == selection.wrappedValue }?.1 ?? "Any"
+        return ActionMenu(actions: actions) {
+            Label("\(title): \(value)", systemImage: "chevron.down")
+        }
+        .tvButtonStyle(SearchFilterPillStyle(isSelected: selection.wrappedValue != nil, filledAtRest: true))
+    }
+
+    private func numberField(_ title: String, text: Binding<String>) -> some View {
+        HStack(spacing: 32) {
+            Text(title).font(.system(size: 26, weight: .medium))
+            Spacer()
+            TextField(title, text: text, prompt: Text("Any"))
+                #if os(tvOS)
+                .keyboardType(.numberPad)
+                #endif
+                .remoteTextField()
+                .frame(width: 400)
+        }
+        .frame(width: 800)
+        .tvFocusSection()
     }
 }
 

@@ -160,12 +160,23 @@ public struct LibraryCollectionList: Sendable {
 }
 
 public struct AnimeEntry: Sendable {
+    struct Related: Sendable {
+        let anime: BaseAnime
+        let relation: String
+
+        var isSeason: Bool {
+            (relation == "PREQUEL" || relation == "SEQUEL") && ["TV", "TV_SHORT", "ONA"].contains(anime.format)
+        }
+    }
+
     public let freshness: CatalogFreshness?
     public let mediaId: Int
     public let media: BaseAnime?
     public let listData: AnimeEntryListData?
     public let episodes: [AnimeEpisode]?
     public let nextEpisode: AnimeEpisode?
+    let otherSeasons: [Related]
+    let otherMedia: [Related]
 }
 
 // MARK: - Continuity & Progress

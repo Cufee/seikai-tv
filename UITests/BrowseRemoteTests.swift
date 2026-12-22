@@ -51,7 +51,7 @@ class ReplayRemoteTestCase: XCTestCase {
     /// Check the paired viewer in the app before letting playback write progress.
     func openReplaySettings() {
         press(.up)
-        press(.right, times: 3)
+        press(.right, times: 4)
         XCTAssertTrue(app.staticTexts["Match Content"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["localhost"].exists)
         XCTAssertTrue(app.staticTexts["Replay Viewer"].exists)

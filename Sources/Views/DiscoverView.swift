@@ -4,6 +4,7 @@ import SwiftUI
 /// rows. The banner explains why the show is in the row without requesting details for each poster.
 struct DiscoverView: View {
     @Environment(AppState.self) private var appState
+    @Environment(AiringSchedule.self) private var schedule
     @FocusState private var focus: Spot?
     @FocusState private var barFocus: DiscoverCategory?
     @FocusState private var retryFocused: Bool
@@ -54,6 +55,7 @@ struct DiscoverView: View {
     private struct Spot: Hashable {
         let row: String
         let anime: Int
+        var airingID: String? = nil
     }
 
     private struct Inspected: Equatable {
@@ -131,9 +133,9 @@ struct DiscoverView: View {
                 // in from the screen's edges.
                 LazyVStack(alignment: .leading, spacing: Self.rowSpacing) {
                     let shelves = catalog.shelves(in: category)
-                    ForEach(shelves) { shelf in
-                        row(shelf)
-                    }
+                    ForEach(shelves.prefix(1)) { shelf in row(shelf) }
+                    if category == .latest { airingToday }
+                    ForEach(shelves.dropFirst()) { shelf in row(shelf) }
                     if showsCategoryNote {
                         // Never a blank or silently short page: say that lists failed and offer a retry,
                         // under the rows that did come. The note stays up while a retry runs, so focus
@@ -325,6 +327,10 @@ struct DiscoverView: View {
     }
 
     private func inspection(at spot: Spot) -> Inspected? {
+        if let id = spot.airingID, let airing = schedule.airingToday.first(where: { $0.id == id }) {
+            let clock = airing.time.formatted(date: .omitted, time: .shortened)
+            return Inspected(anime: airing.anime, reason: "\(airing.label) · Today at \(clock)")
+        }
         let items = items(inRow: spot.row)
         guard let index = items.firstIndex(where: { $0.id == spot.anime }) else { return nil }
         let banners = [index - 1, index + 1].filter(items.indices.contains).compactMap {
@@ -355,6 +361,27 @@ struct DiscoverView: View {
                 .tvFocused($focus, equals: Spot(row: shelf.id.rawValue, anime: anime.id))
             }
         }
+    }
+
+    private var airingToday: some View {
+        let items = schedule.airingToday
+        return VStack(alignment: .leading, spacing: 0) {
+            TVShelf("Airing Today") {
+                ForEach(items) { airing in
+                    AiringPoster(airing: airing)
+                        .tvFocused($focus, equals: Spot(row: "today", anime: airing.anime.id, airingID: airing.id))
+                }
+                Button("Full Schedule") {
+                    schedule.selection = nil
+                    schedule.mine = false
+                    appState.selectedTab = .schedule
+                }
+                .tvButtonStyle(TVPillButtonStyle())
+            }
+            ScheduleStatus(day: schedule.today, empty: items.isEmpty)
+        }
+        .onAppear { schedule.shelfVisible = true }
+        .onDisappear { schedule.shelfVisible = false }
     }
 
     /// A failure to report, or nothing at all to show once loading is over. A note whose Try Again has

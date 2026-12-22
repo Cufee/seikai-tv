@@ -33,10 +33,38 @@ public enum SearchSort: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+struct SearchFilters: Equatable, Sendable {
+    static let formats = [("TV", "TV"), ("TV_SHORT", "TV Short"), ("MOVIE", "Movie"), ("SPECIAL", "Special"),
+                          ("OVA", "OVA"), ("ONA", "ONA"), ("MUSIC", "Music")]
+    static let statuses = [("FINISHED", "Finished"), ("RELEASING", "Airing"), ("NOT_YET_RELEASED", "Upcoming"),
+                           ("HIATUS", "On Hiatus"), ("CANCELLED", "Cancelled")]
+
+    var format: String?
+    var status: String?
+    var season: AnimeSeason.Name?
+    var year: Int?
+    var minScore: Int?
+
+    var labels: [String] {
+        [Self.formats.first { $0.0 == format }?.1, Self.statuses.first { $0.0 == status }?.1,
+         season?.title, year.map(String.init), minScore.map { "Score \($0)+" }].compactMap { $0 }
+    }
+
+    func matches(_ anime: BaseAnime) -> Bool {
+        if let format, anime.format != format { return false }
+        if let status, anime.status != status { return false }
+        if let season, anime.season != season.rawValue { return false }
+        if let year, anime.seasonYear != year { return false }
+        if let minScore, (anime.meanScore ?? 0) < minScore { return false }
+        return true
+    }
+}
+
 public struct SearchCriteria: Equatable, Sendable {
     public var query: String
     public var genres: [String]
     public var sort: SearchSort
+    var filters = SearchFilters()
 
     public init(query: String = "", genres: [String] = [], sort: SearchSort = .popular) {
         self.query = query
@@ -46,11 +74,13 @@ public struct SearchCriteria: Equatable, Sendable {
 
     public var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     public var hasQuery: Bool { !trimmedQuery.isEmpty }
-    public var isActive: Bool { hasQuery || !genres.isEmpty }
+    public var isActive: Bool { hasQuery || !genres.isEmpty || filters != SearchFilters() }
 
     func request(page: Int = 1) -> BrowseRequest? {
         guard isActive else { return nil }
-        return BrowseRequest(sort: sort, page: page, query: trimmedQuery, genres: genres)
+        return BrowseRequest(sort: sort, page: page, query: trimmedQuery, genres: genres,
+                             season: filters.season, year: filters.year, status: filters.status,
+                             format: filters.format, minScore: filters.minScore)
     }
 }
 
@@ -58,9 +88,7 @@ public struct SearchCriteria: Equatable, Sendable {
 @MainActor
 @Observable
 public final class SearchCatalog {
-    public private(set) var query = ""
-    public private(set) var selectedGenres: [String] = []
-    public private(set) var sort: SearchSort = .popular
+    public private(set) var criteria = SearchCriteria()
     public private(set) var hasExplicitSort = false
     public private(set) var results: [BaseAnime] = []
     public private(set) var freshness: CatalogFreshness?
@@ -79,10 +107,9 @@ public final class SearchCatalog {
 
     public init() {}
 
-    public var criteria: SearchCriteria {
-        SearchCriteria(query: query, genres: selectedGenres, sort: sort)
-    }
-
+    public var query: String { criteria.query }
+    public var selectedGenres: [String] { criteria.genres }
+    public var sort: SearchSort { criteria.sort }
     public var trimmedQuery: String { criteria.trimmedQuery }
     public var hasQuery: Bool { criteria.hasQuery }
     public var isFiltering: Bool { criteria.isActive }
@@ -90,18 +117,18 @@ public final class SearchCatalog {
     public var effectiveSort: SearchSort { sort }
 
     public var resultsHeading: String {
-        let genreText = selectedGenres.joined(separator: " · ")
+        let filters = (selectedGenres + criteria.filters.labels).joined(separator: " · ")
         if isLocalFallback {
-            return "Local matches for “\(trimmedQuery)”" + (genreText.isEmpty ? "" : " in \(genreText)")
+            return "Local matches for “\(trimmedQuery)”" + (filters.isEmpty ? "" : " in \(filters)")
         }
-        if hasQuery && !selectedGenres.isEmpty { return "“\(trimmedQuery)” in \(genreText)" }
+        if hasQuery && !filters.isEmpty { return "“\(trimmedQuery)” in \(filters)" }
         if hasQuery { return "Results for “\(trimmedQuery)”" }
-        return genreText
+        return filters
     }
 
     public func setQuery(_ newQuery: String, using client: SeikaiClient) {
         let oldTrimmed = trimmedQuery
-        query = newQuery
+        criteria.query = newQuery
         guard trimmedQuery != oldTrimmed else { return }
         fetch(using: client, debounced: true)
     }
@@ -109,17 +136,23 @@ public final class SearchCatalog {
     public func toggleGenre(_ genre: String, using client: SeikaiClient) {
         guard AnimeGenre.all.contains(genre) else { return }
         if let index = selectedGenres.firstIndex(of: genre) {
-            selectedGenres.remove(at: index)
+            criteria.genres.remove(at: index)
         } else {
-            selectedGenres = AnimeGenre.all.filter { $0 == genre || selectedGenres.contains($0) }
+            criteria.genres = AnimeGenre.all.filter { $0 == genre || selectedGenres.contains($0) }
         }
+        fetch(using: client)
+    }
+
+    func setFilters(_ filters: SearchFilters, using client: SeikaiClient) {
+        guard filters != criteria.filters else { return }
+        criteria.filters = filters
         fetch(using: client)
     }
 
     public func setSort(_ newSort: SearchSort, using client: SeikaiClient) {
         guard !hasExplicitSort || newSort != sort || error != nil else { return }
         hasExplicitSort = true
-        sort = newSort
+        criteria.sort = newSort
         if isFiltering { fetch(using: client) }
     }
 
@@ -137,16 +170,14 @@ public final class SearchCatalog {
     }
 
     public func clearFilters(includeQuery: Bool = true, using client: SeikaiClient) {
-        selectedGenres = []
-        hasExplicitSort = false
-        sort = .popular
-        if includeQuery { query = "" }
+        if includeQuery { return reset() }
+        criteria.genres = []
+        criteria.filters = SearchFilters()
         fetch(using: client)
     }
 
     public func reset() {
-        query = ""
-        selectedGenres = []
+        criteria = SearchCriteria()
         clearResults()
     }
 
@@ -161,7 +192,7 @@ public final class SearchCatalog {
     }
 
     /// AniList may return no results for a partial word. Narrow the last matching
-    /// server order first, then add unseen local cards that match every genre.
+    /// server order first, then add unseen local cards that match every filter.
     nonisolated static func narrowed(
         for criteria: SearchCriteria,
         base: (criteria: SearchCriteria, items: [BaseAnime])?,
@@ -170,12 +201,13 @@ public final class SearchCatalog {
         guard criteria.hasQuery else { return nil }
         let typed = criteria.trimmedQuery.lowercased()
         var pool: [BaseAnime] = []
-        if let base, base.criteria.genres == criteria.genres, base.criteria.sort == criteria.sort {
+        if let base, base.criteria.genres == criteria.genres, base.criteria.sort == criteria.sort,
+           base.criteria.filters == criteria.filters {
             let previous = base.criteria.trimmedQuery.lowercased()
             if typed.hasPrefix(previous), typed != previous { pool = base.items }
         }
         pool += local.filter { anime in
-            criteria.genres.allSatisfy { (anime.genres ?? []).contains($0) }
+            criteria.filters.matches(anime) && criteria.genres.allSatisfy { (anime.genres ?? []).contains($0) }
         }
         var seen = Set<Int>()
         let matches = pool.filter { anime in
@@ -206,7 +238,7 @@ public final class SearchCatalog {
         freshness = nil
         isLocalFallback = false
         hasExplicitSort = false
-        sort = .popular
+        criteria.sort = .popular
         results = []
         currentPage = 0
         hasNextPage = false
@@ -224,6 +256,14 @@ public final class SearchCatalog {
         activeTask?.cancel()
         isLoading = page == 1
         isLoadingMore = page > 1
+        if page == 1 {
+            // Keep the dimmed grid while typing, but never offer cards from a different filter.
+            if !debounced { results = [] }
+            isLocalFallback = false
+            freshness = nil
+            currentPage = 0
+            hasNextPage = false
+        }
         error = nil
         loadMoreError = nil
         activeTask = Task { [weak self] in
@@ -258,10 +298,6 @@ public final class SearchCatalog {
                 let message = SeikaiClientError.viewerMessage(for: error, host: client.host)
                 if page == 1 {
                     self.results = []
-                    self.isLocalFallback = false
-                    self.freshness = nil
-                    self.currentPage = 0
-                    self.hasNextPage = false
                     self.error = message
                 } else {
                     self.loadMoreError = message

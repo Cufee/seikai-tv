@@ -52,7 +52,7 @@ final class LibraryRemoteTests: ReplayRemoteTestCase {
     func testWatchingGridReachesShortLastRowAndRestoresPosterAfterDetails() {
         launchHome()
         press(.up)
-        press(.right, times: 2)
+        press(.right, times: 3)
         press(.down)
         expectFocus("Continue Watching")
         press(.right)

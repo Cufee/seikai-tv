@@ -83,6 +83,7 @@ struct HomeView: View {
             }
         }
         .background(Theme.canvas.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) { ContinueWatchingFeedback(tab: .home) }
         // A `seikai://` link (or the `--ui-detail` hook): open the show once Home is connected and on screen.
         .task(id: "\(appState.debugDetailMediaId ?? 0)-\(appState.isConnected)-\(appState.libraryPhase)") {
             guard let id = appState.debugDetailMediaId else { return }
@@ -453,6 +454,41 @@ struct HeroScrim: View {
 
 // MARK: - Continue Watching card
 
+/// Outside the shelf so removing the last card still leaves a reachable Undo.
+struct ContinueWatchingFeedback: View {
+    @Environment(AppState.self) private var appState
+    @FocusState private var undoFocused: Bool
+    let tab: AppState.AppTab
+
+    var body: some View {
+        if appState.selectedTab == tab, appState.catalogVisible, let notice = appState.continueWatchingNotice {
+            HStack(spacing: 32) {
+                Text(notice.message)
+                    .font(.system(size: 27, weight: .medium))
+                    .lineLimit(2)
+                if notice.removed != nil {
+                    Button("Undo") { appState.dismissContinueWatchingNotice(notice, undo: true) }
+                        .tvButtonStyle(TVPillButtonStyle())
+                        .remoteFocused($undoFocused)
+                        .task { undoFocused = true }
+                }
+            }
+            .padding(.horizontal, TVStyle.edge)
+            .padding(.vertical, 24)
+            .frame(maxWidth: .infinity)
+            .background(Theme.canvas)
+            .tvFocusSection()
+            .task(id: undoFocused) {
+                guard !undoFocused else { return }
+                do { try await Task.sleep(for: .seconds(8)) } catch { return }
+                appState.dismissContinueWatchingNotice(notice)
+            }
+            .onDisappear { appState.dismissContinueWatchingNotice(notice) }
+            .id(notice.id)
+        }
+    }
+}
+
 struct ContinueWatchingCard: View {
     @Environment(AppState.self) private var appState
     @Environment(\.showQuickDetail) private var showQuickDetail
@@ -477,17 +513,27 @@ struct ContinueWatchingCard: View {
             .remotePlayPause {
                 Task { await appState.play(anime: anime, episode: episode) }
             }
-            .remoteContextMenu(
-                [MenuAction(title: minutesLeft != nil ? "Resume" : "Play", systemImage: "play.fill") {
-                    Task { await appState.play(anime: anime, episode: episode) }
-                }]
-                + (minutesLeft == nil ? [] : [
-                    MenuAction(title: "Play from Beginning", systemImage: "arrow.counterclockwise") {
-                        Task { await appState.play(anime: anime, episode: episode, fromBeginning: true) }
-                    },
-                ])
-                + [MenuAction(title: "Episodes & Details", systemImage: "list.bullet") { showQuickDetail.details(anime) }]
-            )
+            .remoteContextMenu(actions(for: anime, resume: minutesLeft != nil))
         }
+    }
+
+    private func actions(for anime: BaseAnime, resume: Bool) -> [MenuAction] {
+        var actions = [MenuAction(title: resume ? "Resume" : "Play", systemImage: "play.fill") {
+            Task { await appState.play(anime: anime, episode: episode) }
+        }]
+        if resume {
+            actions.append(MenuAction(title: "Play from Beginning", systemImage: "arrow.counterclockwise") {
+                Task { await appState.play(anime: anime, episode: episode, fromBeginning: true) }
+            })
+        }
+        actions.append(MenuAction(title: "Episodes & Details", systemImage: "list.bullet") { showQuickDetail.details(anime) })
+        if appState.continueWatchingEdit == nil {
+            let client = appState.client
+            actions.append(MenuAction(title: "Remove from Continue Watching", systemImage: "minus.circle", isDestructive: true) {
+                guard appState.client === client else { return }
+                appState.removeFromContinueWatching(episode)
+            })
+        }
+        return actions
     }
 }

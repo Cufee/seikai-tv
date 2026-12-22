@@ -65,6 +65,7 @@ struct LibraryView: View {
             }
         }
         .background(Theme.canvas.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) { ContinueWatchingFeedback(tab: .library) }
         .onChange(of: sections.map(\.section), initial: true) { _, available in
             if !available.contains(selection), let first = available.first { selection = first }
         }

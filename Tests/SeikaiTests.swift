@@ -650,6 +650,67 @@ final class SeikaiContractTests: XCTestCase {
         return SeikaiClient(grant: grant, configuration: configuration, revoked: revoked)
     }
 
+    func testScheduleCombinesUTCPagesAcrossLocalMidnightsAndReusesThem() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let fall = ScheduleDay(try Date("2026-11-01T12:00:00Z", strategy: .iso8601), calendar: calendar)
+        XCTAssertEqual(fall.start, try Date("2026-11-01T07:00:00Z", strategy: .iso8601))
+        XCTAssertEqual(fall.end, try Date("2026-11-02T08:00:00Z", strategy: .iso8601))
+        let spring = ScheduleDay(try Date("2026-03-08T12:00:00Z", strategy: .iso8601), calendar: calendar)
+        XCTAssertEqual(spring.end.timeIntervalSince(spring.start), 23 * 3600)
+        let schedule = AiringSchedule(calendar: calendar)
+        schedule.now = fall.start.addingTimeInterval(3600)
+        XCTAssertEqual(schedule.days.count, 14)
+        XCTAssertEqual(schedule.days[6], fall.start)
+        calendar.timeZone = .gmt
+        XCTAssertEqual(ScheduleDay(fall.start, calendar: calendar).utcDates, ["2026-11-01"])
+
+        let api = client()
+        let card = #"{"id":"7","title":"Seven","year":2026,"format":"TV","status":"RELEASING","score":84}"#
+        let start = Int(fall.start.timeIntervalSince1970), end = Int(fall.end.timeIntervalSince1970)
+        // Both responses deliberately overlap. Keep distinct episodes of the same show exactly once.
+        let json = """
+        {"items":[{"show":\(card),"episode":1,"airingAt":\(start - 1)},
+                  {"show":\(card),"episode":2,"airingAt":\(start)},
+                  {"show":\(card),"episode":3,"airingAt":\(start + 3600)},
+                  {"show":\(card),"episode":4,"airingAt":\(start + 7200)},
+                  {"show":\(card),"episode":5,"airingAt":\(end - 1)},
+                  {"show":\(card),"episode":6,"airingAt":\(end)}],"stale":false,"asOf":"2026-11-01T00:00:00Z"}
+        """
+        RecordingProtocol.statuses.withLock { $0 = [200, 200] }
+        RecordingProtocol.body.withLock { $0 = Data(json.utf8) }
+        await schedule.load(fall, using: api)
+        await schedule.load(schedule.today, using: api)
+        let requests = RecordingProtocol.requests.withLock { $0 }
+        XCTAssertEqual(requests.compactMap { $0.url?.path() }.sorted(), ["/v1/schedule", "/v1/schedule"])
+        XCTAssertEqual(requests.compactMap { $0.url?.query() }.sorted(), ["date=2026-11-01", "date=2026-11-02"])
+        XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer fixture" })
+        let items = fall.airings(in: schedule.pages)
+        XCTAssertEqual(items.map(\.episode), [2, 3, 4, 5])
+        XCTAssertEqual(items.map(\.anime.id), [7, 7, 7, 7])
+        XCTAssertEqual(schedule.airingToday.map(\.episode), [4, 5, 3, 2])
+        XCTAssertEqual(items.last?.time, fall.end.addingTimeInterval(-1))
+        XCTAssertEqual(schedule.pages["2026-11-01"]?.freshness?.stale, false)
+    }
+
+    func testContinueWatchingEditsUseOnlyTheViewersShowVisibilityEndpoint() async throws {
+        let api = client()
+        RecordingProtocol.statuses.withLock { $0 = [204, 503, 204] }
+        try await api.setContinueWatchingHidden(true, mediaId: 7)
+        do {
+            try await api.setContinueWatchingHidden(false, mediaId: 7)
+            XCTFail("A failed Undo must be reported to the viewer")
+        } catch SeikaiClientError.httpError(503, _) {}
+        try await api.setContinueWatchingHidden(false, mediaId: 7)
+        let requests = RecordingProtocol.requests.withLock { $0 }
+        XCTAssertEqual(requests.compactMap(\.httpMethod), ["DELETE", "PUT", "PUT"])
+        for request in requests {
+            XCTAssertEqual(request.url, try SeikaiClient.resolve("/v1/me/continue-watching/7"))
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture")
+            XCTAssertNil(request.httpBody)
+        }
+    }
+
     func testDeviceTimingsExcludeIdentifiersAndIgnoreReportingFailures() async throws {
         let api = client()
         RecordingProtocol.statuses.withLock { $0 = [204, 503] }

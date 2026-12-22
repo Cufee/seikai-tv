@@ -178,7 +178,7 @@ public final class AppState {
     }
 
     public enum AppTab: String, Hashable {
-        case home, library, discover, settings, search
+        case home, library, discover, schedule, settings, search
     }
 
     public convenience init() { self.init(client: SeikaiClient()) }
@@ -253,6 +253,9 @@ public final class AppState {
         catch { storageError = error.localizedDescription }
         closePlayer()
         historyRefresh = nil
+        continueWatchingEdit?.cancel()
+        continueWatchingEdit = nil
+        continueWatchingNotice = nil
         for edit in listEdits.values { edit.task.cancel() }
         listEdits = [:]
         account = nil
@@ -349,15 +352,24 @@ public final class AppState {
     public func refreshAll() async {
         guard isConnected else { return }
         guard let account, account.grant.expiresAt > .now else { signOut(); return }
+        if let edit = continueWatchingEdit {
+            // The edit owns the next Home read, including after a failed write.
+            await edit.value
+            return
+        }
         let client = client
         historyReadID += 1
         let read = historyReadID
         if libraryPhase != .loaded { libraryPhase = .loading }
         do {
-            let snapshot = try await client.home()
+            var snapshot = try await client.home()
             // A later read still in flight must not hide the post-playback bookmark.
             guard client === self.client, read > appliedHistoryID else { return }
             appliedHistoryID = read
+            if let id = continueWatchingNotice?.removed?.episode.baseAnime?.id, snapshot.continuity[String(id)] != nil {
+                continueWatchingNotice = nil // Playback or another device already restored the show.
+            }
+            snapshot.retainHiddenHistory(from: library)
             library = snapshot
             libraryPhase = .loaded
             refreshError = nil
@@ -408,6 +420,57 @@ public final class AppState {
 
     public func clearSearchFilters(includeQuery: Bool = true) {
         search.clearFilters(includeQuery: includeQuery, using: client)
+    }
+
+    struct ContinueWatchingNotice: Identifiable {
+        let id = UUID()
+        let message: String
+        let removed: (episode: AnimeEpisode, index: Int)?
+    }
+
+    private(set) var continueWatchingNotice: ContinueWatchingNotice?
+    private(set) var continueWatchingEdit: Task<Void, Never>?
+
+    func removeFromContinueWatching(_ episode: AnimeEpisode) {
+        guard let index = continueWatchingEpisodes.firstIndex(where: { $0.id == episode.id }) else { return }
+        editContinueWatching(episode, at: index, hidden: true)
+    }
+
+    func dismissContinueWatchingNotice(_ notice: ContinueWatchingNotice, undo: Bool = false) {
+        guard continueWatchingNotice?.id == notice.id else { return }
+        continueWatchingNotice = nil
+        if undo, let removed = notice.removed {
+            editContinueWatching(removed.episode, at: removed.index, hidden: false)
+        }
+    }
+
+    private func editContinueWatching(_ episode: AnimeEpisode, at index: Int, hidden: Bool) {
+        guard isConnected, continueWatchingEdit == nil, let show = episode.baseAnime else { return }
+        // Don't apply a racing Home response (or error) even if it arrives before the write reply.
+        historyReadID += 1
+        appliedHistoryID = historyReadID
+        continueWatchingNotice = nil
+        continueWatchingEdit = Task { [client, closing] in
+            // A final progress save would otherwise immediately unhide the show.
+            await closing?.value
+            guard client === self.client, !Task.isCancelled else { return }
+            do {
+                try await client.setContinueWatchingHidden(hidden, mediaId: show.id)
+                guard client === self.client else { return }
+                library.setContinueWatchingHidden(hidden, episode: episode, at: index)
+                if hidden {
+                    continueWatchingNotice = ContinueWatchingNotice(
+                        message: "Removed \(show.displayTitle) from Continue Watching", removed: (episode, index))
+                }
+            } catch {
+                guard client === self.client else { return }
+                continueWatchingNotice = ContinueWatchingNotice(
+                    message: SeikaiClientError.viewerMessage(for: error, host: client.host),
+                    removed: hidden ? nil : (episode, index))
+            }
+            continueWatchingEdit = nil
+            await refreshAll()
+        }
     }
 
     private var listEdits: [Int: (id: UUID, status: String?, task: Task<Void, Never>)] = [:]

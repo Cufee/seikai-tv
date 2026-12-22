@@ -12,7 +12,7 @@ final class PlayerRemoteTests: ReplayRemoteTestCase {
     private func playFromHome() throws -> Int {
         launchHome()
         openReplaySettings()
-        press(.left, times: 3)
+        press(.left, times: 4)
         press(.down)
         XCTAssertTrue(focusedPlay.waitForExistence(timeout: 5))
         let number = focusedPlay.label.drop(while: { !$0.isNumber }).prefix(while: \.isNumber)

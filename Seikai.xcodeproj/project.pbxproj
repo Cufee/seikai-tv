@@ -58,6 +58,7 @@
 		7471D564AABB89FC1572F279 /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */; };
 		74D17A74D8E658844909E72A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EA01F822BF5E8715499D96 /* RootView.swift */; };
 		7ABC44F61E1ED92DE44A22F2 /* MenuAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A08D0C05FD9BFEC13A81B53 /* MenuAction.swift */; };
+		7BBA9FF59475C7F21DBB0DF2 /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F953C70D529F59C19F499957 /* ScheduleView.swift */; };
 		7CF2C9F90A0A87029E053879 /* TVPlatformTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DC8FE8E1BC095D81E552CA0 /* TVPlatformTypes.swift */; };
 		7D954329156E9245CA90FB19 /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18547B942566D8EF707F7D95 /* Catalog.swift */; };
 		7ED083C91E0F1BDC11F6FA8A /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51FA81B0338ED7FE93170FED /* DesignSystem.swift */; };
@@ -99,6 +100,7 @@
 		CB1B0061BA6538F230B33037 /* AVKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0A9336389E8C400CFFFF4438 /* AVKit.framework */; };
 		CB9BACA6E13A1D23EE8792EF /* SourceRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85205EF016DC6B6E479212EF /* SourceRecovery.swift */; };
 		CC3D10BF9AA4F38249E46ABF /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */; };
+		CC6D1D3296CEF2E78710B82D /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F953C70D529F59C19F499957 /* ScheduleView.swift */; };
 		CE1124C861CCD31A4C6B8DE3 /* MacRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6135EF7C5ECF8778747CD6B5 /* MacRemote.swift */; };
 		D035766C3E8E42124230FD30 /* SeikaiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */; };
 		D3099DAFD017AA8F7C8415B3 /* AnimeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D254870F1254A787F929A8A1 /* AnimeDetailView.swift */; };
@@ -214,6 +216,7 @@
 		F6F1B5F93E7039EF7489A86F /* TVDisplayMatching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVDisplayMatching.swift; sourceTree = "<group>"; };
 		F8406AE5B2451DB5295D931F /* Defaults.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Defaults.xcconfig; sourceTree = "<group>"; };
 		F85A6A4D4B2CE63B9BBD2565 /* TVPlayerKitExports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlayerKitExports.swift; sourceTree = "<group>"; };
+		F953C70D529F59C19F499957 /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
 		FE9238F84C5688A55F7821C8 /* SearchCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchCatalog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -311,6 +314,7 @@
 				1A08D0C05FD9BFEC13A81B53 /* MenuAction.swift */,
 				5B3FDA76DB6243F4EACB69EE /* PlayerView.swift */,
 				DDE30B44412381FB239F75B6 /* QuickDetail.swift */,
+				F953C70D529F59C19F499957 /* ScheduleView.swift */,
 				8A256CDD858F24AB40E8815E /* ServerSetupView.swift */,
 				88A350376DE3985387C6E11E /* SettingsView.swift */,
 			);
@@ -671,6 +675,7 @@
 				1EE8BFCE324B91733FFDFA6C /* PlayerView.swift in Sources */,
 				7FB0226BECFE931A788AC767 /* QuickDetail.swift in Sources */,
 				60589B99E2F0E1408FD23925 /* RootView.swift in Sources */,
+				7BBA9FF59475C7F21DBB0DF2 /* ScheduleView.swift in Sources */,
 				1A8D414CCC4AC2D17E4736FE /* SearchCatalog.swift in Sources */,
 				B8774004F3B9AEDE586784F2 /* SeikaiClient.swift in Sources */,
 				F4E85C1385A67DA281BF8418 /* ServerSetupView.swift in Sources */,
@@ -753,6 +758,7 @@
 				4F124BF8CE1FD79C80951F05 /* RemoteFocus.swift in Sources */,
 				AABE18E529EBF96A500F60D9 /* RemoteFocusEngine.swift in Sources */,
 				74D17A74D8E658844909E72A /* RootView.swift in Sources */,
+				CC6D1D3296CEF2E78710B82D /* ScheduleView.swift in Sources */,
 				3BCA96F9C1F2794EC9889805 /* SearchCatalog.swift in Sources */,
 				28975CBCD88A63F577C81423 /* SeikaiClient.swift in Sources */,
 				9359E065166C5635615A023B /* ServerSetupView.swift in Sources */,

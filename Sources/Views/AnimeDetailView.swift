@@ -17,7 +17,7 @@ struct AnimeDetailView: View {
     @State private var didClaimFocus = false
 
     private enum FocusTarget: Hashable {
-        case play, list, synopsis, episode(Int)
+        case play, list, synopsis, episode(Int), related(Int)
     }
 
     private var show: BaseAnime { entry?.media ?? anime }
@@ -44,6 +44,10 @@ struct AnimeDetailView: View {
             VStack(alignment: .leading, spacing: 30) {
                 header
                 episodesSection
+                if let entry {
+                    relatedShelf("Other seasons", entry.otherSeasons)
+                    relatedShelf("Movies, spin-offs & more", entry.otherMedia)
+                }
             }
             .padding(.bottom, 80)
         }
@@ -258,6 +262,31 @@ struct AnimeDetailView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func relatedShelf(_ title: String, _ items: [AnimeEntry.Related]) -> some View {
+        if !items.isEmpty {
+            TVShelf(title) {
+                ForEach(items, id: \.anime.id) { item in
+                    PosterLink(anime: item.anime, subtitle: relatedSubtitle(item))
+                        .tvFocused($focus, equals: .related(item.anime.id))
+                }
+            }
+        }
+    }
+
+    private func relatedSubtitle(_ item: AnimeEntry.Related) -> String {
+        let kind: String? = switch item.relation {
+        case _ where item.anime.format == "MOVIE": "Movie"
+        case "PREQUEL": "Prequel"
+        case "SEQUEL": "Sequel"
+        case "PARENT": "Parent story"
+        case "SIDE_STORY": "Side story"
+        case "SPIN_OFF": "Spin-off"
+        default: Format.mediaFormat(item.anime.format)
+        }
+        return [kind, item.anime.seasonYear.map(String.init)].compactMap { $0 }.joined(separator: "  ·  ")
     }
 
     private func episodeCard(_ episode: AnimeEpisode) -> some View {

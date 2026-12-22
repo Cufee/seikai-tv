@@ -30,6 +30,31 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(snapshot.lists.compactMap(\.status), ["PLANNING"])
     }
 
+    func testContinueWatchingRemovalKeepsHistoryAcrossRefreshAndUndoOnlyRestoresItsCard() throws {
+        let saves = """
+        [{"show":\(show),"episodeId":"7:2","positionMs":25000,"durationMs":100000,"completed":false},
+         {"show":\(show),"episodeId":"7:1","positionMs":99000,"durationMs":100000,"completed":true},
+         {"show":\(other),"episodeId":"12:1","positionMs":10000,"durationMs":100000,"completed":false}]
+        """
+        let recent = try JSONDecoder().decode([CatalogHome.Save].self, from: Data(saves.utf8))
+        let home = CatalogHome(library: [.init(show: recent[0].show, status: .watching)], recent: recent)
+        var snapshot = try LibrarySnapshot(home: home, artwork: client.artwork)
+        let first = try XCTUnwrap(snapshot.continueWatching.first)
+        snapshot.setContinueWatchingHidden(true, episode: first, at: 0)
+        XCTAssertEqual(snapshot.continueWatching.compactMap { $0.baseAnime?.id }, [12])
+        XCTAssertEqual(snapshot.entry(for: 7)?.listData?.status, "CURRENT")
+
+        var refreshed = try LibrarySnapshot(home: .init(library: [], recent: [recent[2]]), artwork: client.artwork)
+        refreshed.retainHiddenHistory(from: snapshot)
+        XCTAssertEqual(refreshed.continuity["7"]?.currentTime, 25)
+        XCTAssertEqual(refreshed.episodeHistory["7:1"]?.currentTime, 99)
+        XCTAssertTrue(refreshed.isCompleted(mediaId: 7, episodeNumber: 1))
+        XCTAssertEqual(refreshed.continueWatching.compactMap { $0.baseAnime?.id }, [12])
+        refreshed.setContinueWatchingHidden(false, episode: first, at: 0)
+        XCTAssertEqual(refreshed.continueWatching.compactMap { $0.baseAnime?.id }, [7, 12])
+        XCTAssertNil(refreshed.entry(for: 7), "Undo must not roll back an unrelated list edit")
+    }
+
     func testFinishedSaveDoesNotResurfaceAnOlderEpisodeOrGuessTheNextOne() throws {
         let json = """
         {"library":[],"recent":[
@@ -112,6 +137,26 @@ final class CatalogTests: XCTestCase {
         XCTAssertThrowsError(try detail.entry(for: 12, artwork: client.artwork))
     }
 
+    func testRelatedTitlesGroupByRelationAndFormatWithoutChangingTheEpisodeQueue() throws {
+        let json = """
+        {"show":\(show),"episodes":[{"id":"7:1","number":1,"title":"Episode 1"}],"related":[
+            {"relation":"SEQUEL","show":\(other)},
+            {"relation":"SEQUEL","show":{"id":"9","title":"Next","year":2027,"format":"ONA","status":"NOT_YET_RELEASED","score":0}},
+            {"relation":"PREQUEL","show":{"id":"6","title":"First","year":2024,"format":"TV_SHORT","status":"FINISHED","score":0}},
+            {"relation":"SPIN_OFF","show":{"id":"8","title":"Side","year":2025,"format":"TV","status":"FINISHED","score":0}},
+            {"relation":"PARENT","show":\(show)},
+            {"relation":"OTHER","show":\(other)}
+        ]}
+        """
+        let detail = try JSONDecoder().decode(CatalogDetail.self, from: Data(json.utf8))
+        let (entry, episodes) = try detail.entry(for: 7, artwork: client.artwork)
+        XCTAssertEqual(entry.otherSeasons.map(\.anime.id), [6, 9])
+        XCTAssertEqual(entry.otherMedia.map(\.anime.id), [8, 12])
+        XCTAssertEqual(entry.otherMedia.last?.relation, "SEQUEL")
+        XCTAssertEqual(entry.otherMedia.last?.anime.coverImage?.best, client.artwork("/v1/covers/12")?.absoluteString)
+        XCTAssertEqual(episodes.compactMap { $0.baseAnime?.id }, [7])
+    }
+
     func testPartialWordFallbackDeduplicatesAcrossPriorResultsAndLocalTitles() throws {
         let json = """
         [{"id":1,"title":{"userPreferred":"Seven"},"genres":["Drama"]},
@@ -136,6 +181,20 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(items, [URLQueryItem(name: "sort", value: "score"), URLQueryItem(name: "page", value: "2"),
                                URLQueryItem(name: "q", value: "A & B"), URLQueryItem(name: "genre", value: "Drama"),
                                URLQueryItem(name: "genre", value: "Slice of Life")])
+    }
+
+    func testFilterOnlySearchPagesKeepSeasonAndYearIndependent() throws {
+        var search = SearchCriteria()
+        search.filters = SearchFilters(season: .fall)
+        let first = try XCTUnwrap(search.request()).queryItems
+        XCTAssertTrue(first.contains(URLQueryItem(name: "season", value: "FALL")))
+        XCTAssertFalse(first.contains { $0.name == "year" })
+
+        search.filters = SearchFilters(format: "TV_SHORT", status: "HIATUS", year: 1999, minScore: 81)
+        let next = try XCTUnwrap(search.request(page: 2)).queryItems
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: next.map { ($0.name, $0.value ?? "") }),
+                       ["sort": "popularity", "page": "2", "format": "TV_SHORT", "status": "HIATUS",
+                        "year": "1999", "minScore": "81"])
     }
 
     func testDiscoveryUsesInclusiveFloorsAndSeasonYearAcrossNewYear() throws {
