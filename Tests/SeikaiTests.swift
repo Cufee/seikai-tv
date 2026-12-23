@@ -1,6 +1,7 @@
 #if os(tvOS)
 import AVFAudio
 #endif
+import Observation
 import Synchronization
 import Foundation
 import XCTest
@@ -1024,8 +1025,8 @@ final class SeikaiContractTests: XCTestCase {
               SeikaiClient.origin?.absoluteString == "http://localhost:43983" else {
             throw XCTSkip("Set TEST_RUNNER_SEIKAI_REPLAY_UDID with Scripts/demo.py running")
         }
-        enum Disconnect { case beforeRecovery, duringLookup, none }
-        for disconnect in [Disconnect.beforeRecovery, .duringLookup, .none] {
+        enum Disconnect { case duringLoad, beforeRecovery, duringLookup, none }
+        for disconnect in [Disconnect.duringLoad, .beforeRecovery, .duringLookup, .none] {
             let app = try playerWithReleases()
             // Mock only the playback lookup. The real media reader gets a 404 on the first file,
             // and the playback monitor must open the next release using the local demo clip.
@@ -1033,8 +1034,16 @@ final class SeikaiContractTests: XCTestCase {
             RecordingProtocol.body.withLock {
                 $0 = Data(#"{"id":"bad","sourceId":"1","url":"/v1/media/missing.mp4","positionMs":0}"#.utf8)
             }
+            if disconnect == .duringLoad {
+                // The engine publishes .loading just before installing its per-file observer.
+                withObservationTracking { _ = app.engine.status } onChange: {
+                    RecordingProtocol.disconnectHeadphones()
+                }
+            }
             await app.switchToSource(app.availableSources[0], manual: false)
-            if disconnect == .beforeRecovery {
+            if disconnect == .duringLoad {
+                XCTAssertTrue(app.engine.pauseRequested)
+            } else if disconnect == .beforeRecovery {
                 RecordingProtocol.disconnectHeadphones()
                 XCTAssertTrue(app.engine.isPaused)
             } else if disconnect == .duringLookup {

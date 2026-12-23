@@ -703,10 +703,15 @@ public final class AppState {
 
     private func audioInterrupted() {
         audioInterruptions += 1
-        if isStartingStream || (activeItem == nil && activeAnime != nil) { pauseOnLoad = true }
-        guard activeItem != nil else { return }
-        // The engine owns normal playback and same-headphone return, but ignores ended items.
-        if engine.endReason != .none || engine.lastError != nil { engine.pause() }
+        if isStartingStream || activeItem == nil {
+            pauseOnLoad = true
+            return
+        }
+        // A loss queued before load installed its observer can arrive during startup.
+        // Never re-pause an engine that already owns a same-headphone return.
+        if !engine.pauseRequested, engine.ttffMs == nil || engine.endReason != .none || engine.lastError != nil {
+            engine.pause()
+        }
         if engine.eofReached || autoNext.state == .advancing { autoNext.dismiss() }
     }
 
@@ -880,13 +885,14 @@ public final class AppState {
             metrics.urlResolutionMs = Int(Date().timeIntervalSince(began) * 1000)
             metrics.startupTTFFMs = nil
             activeItem = item
-            isStartingStream = false
             engine.setRate(playbackRate)
             if let playStarted {
                 preparingMs = Int((ProcessInfo.processInfo.systemUptime - playStarted) * 1000)
             }
             engine.load(url: item.url, headers: item.headers, startTime: item.resumeTime,
                         length: playback.length, etag: playback.etag, startPaused: pauseOnLoad)
+            isStartingStream = false
+            if pauseOnLoad && !engine.pauseRequested { engine.pause() }
             startPlaybackMonitor()
         } catch {
             guard generation == playGeneration else { return }
