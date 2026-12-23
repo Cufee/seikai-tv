@@ -248,7 +248,8 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         status = .loading
         headphones.start(isPlaying: { [weak self] in
             guard let self, self.isActivePlayback, self.endReason == .none, self.lastError == nil else { return nil }
-            return !self.pauseRequested && !self.backgrounded
+            // Backgrounding temporarily silences a pending load without changing play intent.
+            return !self.pauseRequested
         }, setPlaying: { [weak self] playing in
             if playing { self?.resume(claimAudio: false) } else { self?.pause() }
         })
@@ -381,10 +382,6 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         lastSkipSeekTarget = clamped
         userSought = true
         requestSeek(to: clamped)
-        // If skipping to the very end of the A/V stream while paused, unpause so mpv reaches EOF cleanly.
-        if effectiveMax > 0 && clamped >= effectiveMax - 1.5 && isPaused {
-            play()
-        }
     }
 
     public func seekRelative(by deltaSeconds: Double) {

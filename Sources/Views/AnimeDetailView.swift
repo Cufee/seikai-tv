@@ -11,7 +11,7 @@ struct AnimeDetailView: View {
     @State private var didPickInitialRange = false
     @State private var showSynopsis = false
     @State private var choosingSource: AnimeEpisode?
-    @State private var pendingPlay: (() -> Void)?
+    @State private var pendingPlay: (@MainActor () async -> Void)?
     @State private var scrolledEpisode: AnimeEpisode.ID?
     @State private var retryCount = 0
     @FocusState private var focus: FocusTarget?
@@ -93,19 +93,16 @@ struct AnimeDetailView: View {
             SynopsisSheet(title: show.displayTitle, text: show.description ?? "")
         }
         .remoteCover(item: $choosingSource, onDismiss: {
-            pendingPlay?()
+            guard let play = pendingPlay else { return }
             pendingPlay = nil
+            Task { await play() }
         }) { episode in
             let client = appState.client
             ReleasePicker(client: client, show: show, episode: episode, movie: standaloneMovie) { source, choices in
-                if let source {
+                if let source, client === appState.client {
                     // The player is another cover. Present it only after this one closes.
-                    pendingPlay = {
-                        Task {
-                            guard client === appState.client else { return }
-                            await appState.play(anime: show, episode: episode, queue: episodes, selection: (source, choices))
-                        }
-                    }
+                    pendingPlay = appState.playAfterDismissal(anime: show, episode: episode, queue: episodes,
+                                                              selection: (source, choices))
                 }
                 choosingSource = nil
             }

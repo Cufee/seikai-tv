@@ -131,6 +131,9 @@ public final class AppState {
     /// doesn't start while the viewer is choosing one in the Episodes row.
     public var isAutoNextHeld = false
     private var playGeneration = 0
+    private let transitionAudio = HeadphonePlayback()
+    private var audioInterruptions = 0
+    private var pauseOnLoad = false
     private var playStarted: TimeInterval?
     private var preparingMs = 0
     private var lastAdvanceStartedAt: Date?
@@ -204,6 +207,8 @@ public final class AppState {
         search.localTitles = { [weak self] in self?.localTitles ?? [] }
         engine.onPositionChange = { [weak self] in self?.savePosition() }
         engine.onUnauthorized = { [weak self] in self?.signOut() }
+        // Keep the observer across source changes so queued losses survive engine teardown.
+        transitionAudio.startPauseOnly { [weak self] in self?.audioInterrupted() }
     }
 
     public func handleLaunchArgumentsIfNeeded() async {
@@ -685,14 +690,39 @@ public final class AppState {
 
     // MARK: - Playback & In-Place Next Episode
 
+    /// A cover must close before the player can appear. A disconnect, account change or
+    /// another Play while the cover animates cancels the deferred request.
+    func playAfterDismissal(anime: BaseAnime, episode: AnimeEpisode? = nil, queue: [AnimeEpisode]?,
+                            selection: (source: Release, choices: [Release])? = nil) -> @MainActor () async -> Void {
+        return { [weak self, client, playGeneration, audioInterruptions] in
+            guard let self, self.audioInterruptions == audioInterruptions,
+                  self.client === client, self.playGeneration == playGeneration else { return }
+            await self.play(anime: anime, episode: episode, queue: queue, selection: selection)
+        }
+    }
+
+    private func audioInterrupted() {
+        audioInterruptions += 1
+        if isStartingStream || (activeItem == nil && activeAnime != nil) { pauseOnLoad = true }
+        guard activeItem != nil else { return }
+        // The engine owns normal playback and same-headphone return, but ignores ended items.
+        if engine.endReason != .none || engine.lastError != nil { engine.pause() }
+        if engine.eofReached || autoNext.state == .advancing { autoNext.dismiss() }
+    }
+
+    private func beginPlayback(paused: Bool = false) {
+        playGeneration += 1
+        isStartingStream = true
+        pauseOnLoad = paused
+        finishPlayback()
+    }
+
     public func play(anime: BaseAnime, episode: AnimeEpisode? = nil, queue: [AnimeEpisode]? = nil,
                      fromBeginning: Bool = false, selection: (source: Release, choices: [Release])? = nil) async {
         guard isConnected, !isStartingStream else { return }
         playStarted = ProcessInfo.processInfo.systemUptime
-        playGeneration += 1
+        beginPlayback()
         let generation = playGeneration
-        isStartingStream = true
-        finishPlayback()
         startsFromBeginning = fromBeginning
         pendingResume = fromBeginning ? 0 : nil
         releaseAttempts = ReleaseAttempts()
@@ -795,16 +825,12 @@ public final class AppState {
         guard canChangeSource, let source = availableSources.first(where: { $0.id == source.id })
             ?? (isCurrentSource(source) ? activeSource : nil) else { return }
         let position = activeItem == nil ? pendingResume : (engine.confirmedTime ?? pendingResume)
-        // Automatic retries and alternate releases keep a requested pause, never the old
-        // stream's permission to resume. Capture it before finishPlayback stops that stream.
-        let startPaused = !manual && activeItem != nil && engine.pauseRequested
-        playGeneration += 1
-        isStartingStream = true
+        // Changing quality isn't a Play command. Keep pause intent, not permission to resume.
+        beginPlayback(paused: activeItem == nil ? pauseOnLoad : engine.pauseRequested)
         isLoadingSources = false
         playerPresentationError = nil
-        finishPlayback()
         if manual { recordSelection(source) }
-        await open(source, position: position, startPaused: startPaused)
+        await open(source, position: position)
     }
 
     private func recordSelection(_ source: Release) {
@@ -813,7 +839,7 @@ public final class AppState {
         sourceRecovery.recordManualSelection()
     }
 
-    private func open(_ source: Release, position: Double?, startPaused: Bool = false,
+    private func open(_ source: Release, position: Double?,
                       attempt: Int = 1, began: Date = Date()) async {
         guard let anime = activeAnime, let episode = pendingEpisode else { return }
         let generation = playGeneration
@@ -860,7 +886,7 @@ public final class AppState {
                 preparingMs = Int((ProcessInfo.processInfo.systemUptime - playStarted) * 1000)
             }
             engine.load(url: item.url, headers: item.headers, startTime: item.resumeTime,
-                        length: playback.length, etag: playback.etag, startPaused: startPaused)
+                        length: playback.length, etag: playback.etag, startPaused: pauseOnLoad)
             startPlaybackMonitor()
         } catch {
             guard generation == playGeneration else { return }
@@ -873,7 +899,7 @@ public final class AppState {
                 if !sourceRecovery.isManuallySelectedSource { releaseAttempts.recordFailure(source) }
                 if let next, attempt > 1 || sourceRecovery.tryAlternative() {
                     recoveryNotice = "Trying \(next.title)"
-                    await open(next, position: position, startPaused: startPaused, attempt: attempt + 1, began: began)
+                    await open(next, position: position, attempt: attempt + 1, began: began)
                     return
                 }
             }
@@ -893,9 +919,7 @@ public final class AppState {
                 await switchToSource(next, manual: false)
             } else {
                 // A new lookup may offer a release that was missing on the first Play.
-                playGeneration += 1
-                isStartingStream = true
-                finishPlayback()
+                beginPlayback(paused: pauseOnLoad)
                 activeSource = nil
                 availableSources = []
                 isLoadingSources = false
@@ -1067,7 +1091,7 @@ public final class AppState {
                 self.autoNext.update(currentTime: engine.confirmedTime ?? 0, duration: engine.displayDuration,
                     isPaused: engine.isPaused || !engine.positionConfirmed || engine.status != .playing,
                     eofReached: engine.eofReached, hasNextEpisode: self.nextEpisodeInQueue != nil,
-                    autoPlayEnabled: self.autoPlayNextEnabled, endReason: engine.endReason,
+                    autoPlayEnabled: self.autoPlayNextEnabled && !engine.pauseRequested, endReason: engine.endReason,
                     isHeld: self.isAutoNextHeld || self.backgrounded || self.isUserScrubbing || engine.isSeeking || engine.status == .buffering,
                     creditsStart: self.finalCreditsStart, autoSkipEnabled: self.skipMode == .auto,
                     playbackRate: Double(engine.rate))
@@ -1077,6 +1101,10 @@ public final class AppState {
                     Task { @MainActor in
                         guard generation == self.playGeneration, !self.autoNext.cancelIfInterrupted(self.engine.endReason),
                               self.autoNext.state == .advancing else { return }
+                        guard !self.engine.pauseRequested, !self.backgrounded else {
+                            self.autoNext.dismiss()
+                            return
+                        }
                         await self.advanceToNextEpisodeInPlace()
                     }
                 }

@@ -372,6 +372,9 @@ final class SeikaiTests: XCTestCase {
             let playing = Date().addingTimeInterval(6)
             while engine.currentTime < 1, Date() < playing { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertGreaterThanOrEqual(engine.currentTime, 1, engine.engineName)
+            engine.pause()
+            engine.seekForSkip(to: engine.displayDuration)
+            XCTAssertTrue(engine.pauseRequested, "Skip Ending must not turn a pause into Play")
         }
     }
     #endif
@@ -408,6 +411,15 @@ final class SeikaiTests: XCTestCase {
         while engine.currentTime < 21, Date() < started { try? await Task.sleep(for: .milliseconds(50)) }
         XCTAssertGreaterThanOrEqual(engine.currentTime, 21, "A load that finishes after the return plays")
         XCTAssertFalse(engine.isPaused)
+
+        #if os(tvOS) && targetEnvironment(simulator)
+        engine.load(url: clip, headers: [:], startTime: 30)
+        engine.setBackgrounded(true)
+        RecordingProtocol.disconnectHeadphones()
+        engine.setBackgrounded(false)
+        XCTAssertTrue(engine.pauseRequested, "Returning before FILE_LOADED must respect a disconnect while away")
+        XCTAssertTrue(engine.isPaused)
+        #endif
     }
 
     @MainActor
@@ -1012,7 +1024,8 @@ final class SeikaiContractTests: XCTestCase {
               SeikaiClient.origin?.absoluteString == "http://localhost:43983" else {
             throw XCTSkip("Set TEST_RUNNER_SEIKAI_REPLAY_UDID with Scripts/demo.py running")
         }
-        for disconnect in [true, false] {
+        enum Disconnect { case beforeRecovery, duringLookup, none }
+        for disconnect in [Disconnect.beforeRecovery, .duringLookup, .none] {
             let app = try playerWithReleases()
             // Mock only the playback lookup. The real media reader gets a 404 on the first file,
             // and the playback monitor must open the next release using the local demo clip.
@@ -1021,12 +1034,12 @@ final class SeikaiContractTests: XCTestCase {
                 $0 = Data(#"{"id":"bad","sourceId":"1","url":"/v1/media/missing.mp4","positionMs":0}"#.utf8)
             }
             await app.switchToSource(app.availableSources[0], manual: false)
-            if disconnect {
-                NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification,
-                    object: AVAudioSession.sharedInstance(), userInfo: [
-                        AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
-                    ])
+            if disconnect == .beforeRecovery {
+                RecordingProtocol.disconnectHeadphones()
                 XCTAssertTrue(app.engine.isPaused)
+            } else if disconnect == .duringLookup {
+                // Hold the replacement response until route loss has been delivered.
+                RecordingProtocol.disconnectOnStart.withLock { $0 = true }
             }
             RecordingProtocol.body.withLock {
                 $0 = Data(#"{"id":"good","sourceId":"2","url":"/v1/media/720p.mp4","positionMs":0}"#.utf8)
@@ -1036,18 +1049,44 @@ final class SeikaiContractTests: XCTestCase {
             XCTAssertEqual(app.activeItem?.id, "good")
             XCTAssertNotNil(app.engine.ttffMs)
             try await Task.sleep(for: .seconds(1))
-            XCTAssertEqual(app.engine.isPaused, disconnect)
-            if disconnect {
+            XCTAssertEqual(app.engine.isPaused, disconnect != .none, "\(disconnect)")
+            if disconnect != .none {
                 XCTAssertLessThan(app.engine.currentTime, 0.5)
                 app.engine.play()
             }
             let playing = Date().addingTimeInterval(5)
             while app.engine.currentTime < 1, Date() < playing { try await Task.sleep(for: .milliseconds(50)) }
             XCTAssertGreaterThanOrEqual(app.engine.currentTime, 1)
+            if disconnect == .none {
+                app.activeEpisodeQueue = [AnimeEpisode(media: try XCTUnwrap(app.activeAnime), number: 4)]
+                app.engine.seekForSkip(to: app.engine.displayDuration)
+                let end = Date().addingTimeInterval(5)
+                while !app.engine.eofReached, Date() < end { try await Task.sleep(for: .milliseconds(50)) }
+                XCTAssertTrue(app.engine.eofReached)
+                RecordingProtocol.disconnectHeadphones()
+                XCTAssertEqual(app.autoNext.state, .dismissed, "An ended engine still owns the next episode")
+                XCTAssertTrue(app.engine.pauseRequested)
+            } else if disconnect == .duringLookup {
+                // A manual seek to the end is paused but is not a verified EOF.
+                app.engine.seek(to: app.engine.displayDuration)
+                let end = Date().addingTimeInterval(5)
+                while app.engine.endReason == .none, Date() < end { try await Task.sleep(for: .milliseconds(50)) }
+                XCTAssertEqual(app.engine.endReason, .seekedPastEnd)
+                RecordingProtocol.disconnectHeadphones()
+                XCTAssertTrue(app.engine.pauseRequested)
+                RecordingProtocol.statuses.withLock { $0 = [200, 200, 200] }
+                RecordingProtocol.body.withLock {
+                    $0 = Data(#"{"id":"manual","sourceId":"3","url":"/v1/media/480p.mp4","positionMs":0}"#.utf8)
+                }
+                await app.switchToSource(app.availableSources[2], manual: true)
+                XCTAssertEqual(app.activeItem?.id, "manual")
+                XCTAssertTrue(app.engine.pauseRequested)
+            }
+            let playback = try XCTUnwrap(app.activeItem?.id)
             app.closePlayer()
             // Don't let the asynchronous final save or stop overlap the next recording.
             let closed = Date().addingTimeInterval(3)
-            while !RecordingProtocol.requests.withLock({ $0.contains { $0.url?.path == "/v1/playbacks/good" } }),
+            while !RecordingProtocol.requests.withLock({ $0.contains { $0.url?.path == "/v1/playbacks/\(playback)" && $0.httpMethod == "DELETE" } }),
                   Date() < closed { try await Task.sleep(for: .milliseconds(50)) }
         }
     }
@@ -1350,6 +1389,15 @@ private final class RecordingProtocol: URLProtocol, @unchecked Sendable {
     static let statuses = Mutex<[Int]>([])
     static let headers = Mutex<[String: String]>([:])
     static let body = Mutex<Data?>(nil)
+    #if os(tvOS) && targetEnvironment(simulator)
+    static let disconnectOnStart = Mutex(false)
+    static func disconnectHeadphones() {
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(), userInfo: [
+                AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+            ])
+    }
+    #endif
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
@@ -1362,6 +1410,12 @@ private final class RecordingProtocol: URLProtocol, @unchecked Sendable {
             if count > 0 { recorded.httpBody = Data(bytes.prefix(count)) }
         }
         Self.requests.withLock { $0.append(recorded) }
+        #if os(tvOS) && targetEnvironment(simulator)
+        if request.url?.path == "/v1/playbacks", request.httpMethod == "POST",
+           Self.disconnectOnStart.withLock({ flag in defer { flag = false }; return flag }) {
+            Self.disconnectHeadphones()
+        }
+        #endif
         let code = Self.statuses.withLock { statuses in
             statuses.isEmpty ? (request.url!.path.contains("covers") ? 401 : 204) : statuses.removeFirst()
         }

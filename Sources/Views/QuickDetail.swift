@@ -27,7 +27,7 @@ private struct QuickDetailHost: ViewModifier {
     @Environment(AppState.self) private var appState
     @Environment(\.openShow) private var openShow
     @State private var presented: BaseAnime?
-    @State private var followUp: QuickDetailCard.Action?
+    @State private var followUp: (@MainActor () async -> Void)?
     @State private var described: BaseAnime?
 
     func body(content: Content) -> some View {
@@ -42,7 +42,12 @@ private struct QuickDetailHost: ViewModifier {
             }
             .remoteCover(item: $presented, onDismiss: runFollowUp) { anime in
                 QuickDetailCard(anime: anime) { action in
-                    followUp = action
+                    switch action {
+                    case .play(let show, let queue):
+                        followUp = appState.playAfterDismissal(anime: show, queue: queue)
+                    case .details(let show):
+                        followUp = { openShow(show) }
+                    }
                     presented = nil
                 }
                 .environment(appState)
@@ -57,11 +62,8 @@ private struct QuickDetailHost: ViewModifier {
         guard let action = followUp else { return }
         followUp = nil
         Task {
-            try? await Task.sleep(for: .milliseconds(300))
-            switch action {
-            case .play(let anime, let queue): await appState.play(anime: anime, queue: queue)
-            case .details(let anime): openShow(anime)
-            }
+            try await Task.sleep(for: .milliseconds(300))
+            await action()
         }
     }
 }
