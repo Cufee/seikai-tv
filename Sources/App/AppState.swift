@@ -709,10 +709,11 @@ public final class AppState {
         }
         // A loss queued before load installed its observer can arrive during startup.
         // Never re-pause an engine that already owns a same-headphone return.
-        if !engine.pauseRequested, engine.ttffMs == nil || engine.endReason != .none || engine.lastError != nil {
+        let advancing = autoNext.state == .advancing
+        if !engine.pauseRequested, engine.ttffMs == nil || engine.endReason != .none || engine.lastError != nil || advancing {
             engine.pause()
         }
-        if engine.eofReached || autoNext.state == .advancing { autoNext.dismiss() }
+        if engine.eofReached || advancing { autoNext.dismiss() }
     }
 
     private func beginPlayback(paused: Bool = false) {
@@ -889,6 +890,7 @@ public final class AppState {
             if let playStarted {
                 preparingMs = Int((ProcessInfo.processInfo.systemUptime - playStarted) * 1000)
             }
+            transitionAudio.recheckRoute()
             engine.load(url: item.url, headers: item.headers, startTime: item.resumeTime,
                         length: playback.length, etag: playback.etag, startPaused: pauseOnLoad)
             isStartingStream = false
@@ -1105,7 +1107,9 @@ public final class AppState {
                     // Opening the next episode cancels this monitor. Start the new
                     // request outside it and check that the old stream still owns it.
                     Task { @MainActor in
-                        guard generation == self.playGeneration, !self.autoNext.cancelIfInterrupted(self.engine.endReason),
+                        guard generation == self.playGeneration else { return }
+                        self.transitionAudio.recheckRoute()
+                        guard !self.autoNext.cancelIfInterrupted(self.engine.endReason),
                               self.autoNext.state == .advancing else { return }
                         guard !self.engine.pauseRequested, !self.backgrounded else {
                             self.autoNext.dismiss()
