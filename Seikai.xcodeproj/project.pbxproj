@@ -12,7 +12,6 @@
 		08E41CFEF429DB74570CD6DB /* TVDisplayMatching.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6F1B5F93E7039EF7489A86F /* TVDisplayMatching.swift */; };
 		092C34CDF26A12FA56108C74 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC2B567B96A1B26AEF03FC60 /* LibraryView.swift */; };
 		0ACDCAE1AE9BA58541320095 /* PlaybackWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82F35AFD3AA427210062693 /* PlaybackWait.swift */; };
-		0B2CB0DEBF93828C545F438F /* FocusGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46BD4AD8ED718CF3D21ABA83 /* FocusGeometryTests.swift */; };
 		0E8776D9B817D16A5974F366 /* LibrarySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9846343F0A35B786380B33BD /* LibrarySnapshot.swift */; };
 		124D2C80E1730903AF21CA3E /* MediaRangeReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C1E7F58FD11948C95D2BC17 /* MediaRangeReaderTests.swift */; };
 		1350BB8285781EF0D65EAFEF /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18547B942566D8EF707F7D95 /* Catalog.swift */; };
@@ -42,9 +41,9 @@
 		43930CE248CF0537A2A4733D /* TVPlatformCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE3151713E9967917F765B1D /* TVPlatformCopy.swift */; };
 		44F569842CA0CF00151EAF2D /* Brand.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EF6E1ADAC8E2DE289E2FE690 /* Brand.xcassets */; };
 		47C15F20E6F7AF3E0F4ACE81 /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD57ED6822E9A541CFC34B8F /* DiscoverView.swift */; };
+		4B46F137AAF3AE475914EB2B /* MacRemoteCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4112A545638ED73A15CDADA8 /* MacRemoteCapture.swift */; };
 		4C9B3D15F7EA55A883CE7ED2 /* PlaybackModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACF3257323A339BF14247E48 /* PlaybackModels.swift */; };
 		4E872FBE5CA40E2665F0BC18 /* QuickDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDE30B44412381FB239F75B6 /* QuickDetail.swift */; };
-		4F124BF8CE1FD79C80951F05 /* RemoteFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E541F8416700609E3C5580C /* RemoteFocus.swift */; };
 		52CE948B4F394DD9D376C9B1 /* SeikaiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */; };
 		5415A52B549AB60742860E5C /* BrowseRemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 145B9A87DA6C44AACAA76C52 /* BrowseRemoteTests.swift */; };
 		5482C720CFDA839579F99CBE /* MacVideoSurfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9F76DB441E55C3967F21C4 /* MacVideoSurfaces.swift */; };
@@ -75,8 +74,6 @@
 		90F881EBE61EEE3E2B3C2DBA /* AutoNextController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400D6A8FB3E36E0ED5063747 /* AutoNextController.swift */; };
 		9359E065166C5635615A023B /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A256CDD858F24AB40E8815E /* ServerSetupView.swift */; };
 		9483C7B2B9872B7CD9474FE6 /* CatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF98112678E33C01478C2923 /* CatalogTests.swift */; };
-		9A04DEF4F84A6AD263807BEB /* FocusGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CE88F9D76196BD3F2C7758A /* FocusGeometry.swift */; };
-		9C6346D042686D8ADF16570E /* MacPlayerHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1755AD228598E660EFDB2E /* MacPlayerHost.swift */; };
 		A0CCB57D7F19E89CA8BFB8FE /* TVRemoteFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C28200630D3D6A6B30BFEF3 /* TVRemoteFocus.swift */; };
 		A166CAF355E2D8FFB19E000B /* PlaybackWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82F35AFD3AA427210062693 /* PlaybackWait.swift */; };
 		A3F1CB4543C2F5F8640193FA /* NowPlayingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DC2515CDDDB5EEBBCDA510 /* NowPlayingCoordinator.swift */; };
@@ -84,7 +81,6 @@
 		A69EBCDC25A534A194DA08B2 /* BuildProfileInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6793B1644228CA594C4A05A /* BuildProfileInfo.swift */; };
 		A711F670AE0C4945D644823E /* PlaybackModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACF3257323A339BF14247E48 /* PlaybackModels.swift */; };
 		A73AFE7A9FDBD5D2FD07A718 /* TVPlayerKitExports.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85A6A4D4B2CE63B9BBD2565 /* TVPlayerKitExports.swift */; };
-		AABE18E529EBF96A500F60D9 /* RemoteFocusEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 778EE6319B7A136FBD078187 /* RemoteFocusEngine.swift */; };
 		ABB446221825D058F0F4AB0F /* AnimeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D254870F1254A787F929A8A1 /* AnimeDetailView.swift */; };
 		AECD2E6A7DEF36BDE6883CA9 /* LibrarySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9846343F0A35B786380B33BD /* LibrarySnapshot.swift */; };
 		B679ACFD8FE7441497C30CF0 /* TopShelfFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12DD7B75F4C715D81EDED6C /* TopShelfFeed.swift */; };
@@ -101,10 +97,10 @@
 		CB9BACA6E13A1D23EE8792EF /* SourceRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85205EF016DC6B6E479212EF /* SourceRecovery.swift */; };
 		CC3D10BF9AA4F38249E46ABF /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */; };
 		CC6D1D3296CEF2E78710B82D /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F953C70D529F59C19F499957 /* ScheduleView.swift */; };
-		CE1124C861CCD31A4C6B8DE3 /* MacRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6135EF7C5ECF8778747CD6B5 /* MacRemote.swift */; };
 		D035766C3E8E42124230FD30 /* SeikaiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */; };
 		D3099DAFD017AA8F7C8415B3 /* AnimeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D254870F1254A787F929A8A1 /* AnimeDetailView.swift */; };
 		D36B7EAD4F6B11567627FF08 /* TVTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B765B52AE7E54E9E85ED00B /* TVTabs.swift */; };
+		D36ECE52FF57718F50DA389F /* MacRemoteFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B836992A8F05ED9452BE26B /* MacRemoteFocus.swift */; };
 		D8BC6525B3D05A122DE9C7BA /* SourceRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85205EF016DC6B6E479212EF /* SourceRecovery.swift */; };
 		DD466DE2E3A407C7306916D9 /* PlayerRemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F01E11AA0990A6556DA6AFF /* PlayerRemoteTests.swift */; };
 		E67D482D6D4DC6F9AB6E4FF4 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8442E979C38BC5DAEB3F35A7 /* HomeView.swift */; };
@@ -156,17 +152,15 @@
 		1A073C7904E34A70BFAB31AC /* MacTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTabs.swift; sourceTree = "<group>"; };
 		1A08D0C05FD9BFEC13A81B53 /* MenuAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuAction.swift; sourceTree = "<group>"; };
 		1AA4089A3B49BFD1C34D7FFD /* TVMediaSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVMediaSession.swift; sourceTree = "<group>"; };
-		1CE88F9D76196BD3F2C7758A /* FocusGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusGeometry.swift; sourceTree = "<group>"; };
 		241D7731751CC5D5A1F481F5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		2B765B52AE7E54E9E85ED00B /* TVTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVTabs.swift; sourceTree = "<group>"; };
 		2BF413D3EA69D0F54DEBB0A3 /* Seikai.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Seikai.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2F01E11AA0990A6556DA6AFF /* PlayerRemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerRemoteTests.swift; sourceTree = "<group>"; };
 		3C28200630D3D6A6B30BFEF3 /* TVRemoteFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVRemoteFocus.swift; sourceTree = "<group>"; };
 		3D21AE6BD8BF0DB841B3B88B /* MPVPlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MPVPlaybackEngine.swift; sourceTree = "<group>"; };
-		3E541F8416700609E3C5580C /* RemoteFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteFocus.swift; sourceTree = "<group>"; };
 		400D6A8FB3E36E0ED5063747 /* AutoNextController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoNextController.swift; sourceTree = "<group>"; };
+		4112A545638ED73A15CDADA8 /* MacRemoteCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRemoteCapture.swift; sourceTree = "<group>"; };
 		4233CDE1447E3C0584CBC78B /* MacDisplayMatching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDisplayMatching.swift; sourceTree = "<group>"; };
-		46BD4AD8ED718CF3D21ABA83 /* FocusGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusGeometryTests.swift; sourceTree = "<group>"; };
 		4C1E7F58FD11948C95D2BC17 /* MediaRangeReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaRangeReaderTests.swift; sourceTree = "<group>"; };
 		5041E874ED64564AF6067D85 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		51FA81B0338ED7FE93170FED /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
@@ -174,7 +168,6 @@
 		5766F1121C4D59C1D0DB2983 /* MacMediaSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMediaSession.swift; sourceTree = "<group>"; };
 		5AFF160E2728BE9C7196A6AA /* TVVideoSurfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVVideoSurfaces.swift; sourceTree = "<group>"; };
 		5B3FDA76DB6243F4EACB69EE /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
-		6135EF7C5ECF8778747CD6B5 /* MacRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRemote.swift; sourceTree = "<group>"; };
 		62F9E4F4C3999A7BBEC44814 /* MacPlatformTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlatformTypes.swift; sourceTree = "<group>"; };
 		6C9F76DB441E55C3967F21C4 /* MacVideoSurfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacVideoSurfaces.swift; sourceTree = "<group>"; };
 		6DC8FE8E1BC095D81E552CA0 /* TVPlatformTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlatformTypes.swift; sourceTree = "<group>"; };
@@ -182,7 +175,6 @@
 		72FF2E30643677962567825B /* SeikaiUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SeikaiUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		73FBBC3A1767681DA04BBEF1 /* RemoteDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDriver.swift; sourceTree = "<group>"; };
 		75D84FBACA8940FF672C2F78 /* MediaRangeReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaRangeReader.swift; sourceTree = "<group>"; };
-		778EE6319B7A136FBD078187 /* RemoteFocusEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteFocusEngine.swift; sourceTree = "<group>"; };
 		7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePipeline.swift; sourceTree = "<group>"; };
 		8079E060DD696AF16B8FD48D /* SeikaiTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SeikaiTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8442E979C38BC5DAEB3F35A7 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -192,6 +184,7 @@
 		89171A27230AB64A5AB5EC56 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		8A256CDD858F24AB40E8815E /* ServerSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSetupView.swift; sourceTree = "<group>"; };
 		8B1893A872AF9B746C6D3855 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		8B836992A8F05ED9452BE26B /* MacRemoteFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRemoteFocus.swift; sourceTree = "<group>"; };
 		9500D07713A2C3C7DBAB35A2 /* TVRemoteCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVRemoteCapture.swift; sourceTree = "<group>"; };
 		9846343F0A35B786380B33BD /* LibrarySnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySnapshot.swift; sourceTree = "<group>"; };
 		AB4FD04DFAEC14FF5045D490 /* MacPlatformCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlatformCopy.swift; sourceTree = "<group>"; };
@@ -209,7 +202,6 @@
 		DB835F084349F538CF1BA5B8 /* TVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVApp.swift; sourceTree = "<group>"; };
 		DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeikaiTests.swift; sourceTree = "<group>"; };
 		DDE30B44412381FB239F75B6 /* QuickDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickDetail.swift; sourceTree = "<group>"; };
-		DF1755AD228598E660EFDB2E /* MacPlayerHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlayerHost.swift; sourceTree = "<group>"; };
 		E6B3BE081BBC7092DCD39A04 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		EF6E1ADAC8E2DE289E2FE690 /* Brand.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Brand.xcassets; sourceTree = "<group>"; };
 		EF98112678E33C01478C2923 /* CatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogTests.swift; sourceTree = "<group>"; };
@@ -293,14 +285,6 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
-		5768B5B9321F8654F9D8D995 /* MacTests */ = {
-			isa = PBXGroup;
-			children = (
-				46BD4AD8ED718CF3D21ABA83 /* FocusGeometryTests.swift */,
-			);
-			path = MacTests;
-			sourceTree = "<group>";
-		};
 		74FC34DB26C569EE83BB5FC1 /* Views */ = {
 			isa = PBXGroup;
 			children = (
@@ -367,7 +351,6 @@
 			isa = PBXGroup;
 			children = (
 				45CABD8B3568F7528FF4AE5A /* Config */,
-				5768B5B9321F8654F9D8D995 /* MacTests */,
 				D53A8675F67B97DC17EF882E /* Sources */,
 				E3BDE48EEA42889340806D43 /* Tests */,
 				C910A54FD9720D240D383C3A /* UITests */,
@@ -400,18 +383,15 @@
 			isa = PBXGroup;
 			children = (
 				8B1893A872AF9B746C6D3855 /* Assets.xcassets */,
-				1CE88F9D76196BD3F2C7758A /* FocusGeometry.swift */,
 				18C51A36952099B42C51B49A /* MacApp.swift */,
 				4233CDE1447E3C0584CBC78B /* MacDisplayMatching.swift */,
 				5766F1121C4D59C1D0DB2983 /* MacMediaSession.swift */,
 				AB4FD04DFAEC14FF5045D490 /* MacPlatformCopy.swift */,
 				62F9E4F4C3999A7BBEC44814 /* MacPlatformTypes.swift */,
-				DF1755AD228598E660EFDB2E /* MacPlayerHost.swift */,
-				6135EF7C5ECF8778747CD6B5 /* MacRemote.swift */,
+				4112A545638ED73A15CDADA8 /* MacRemoteCapture.swift */,
+				8B836992A8F05ED9452BE26B /* MacRemoteFocus.swift */,
 				1A073C7904E34A70BFAB31AC /* MacTabs.swift */,
 				6C9F76DB441E55C3967F21C4 /* MacVideoSurfaces.swift */,
-				3E541F8416700609E3C5580C /* RemoteFocus.swift */,
-				778EE6319B7A136FBD078187 /* RemoteFocusEngine.swift */,
 				D12DD7B75F4C715D81EDED6C /* TopShelfFeed.swift */,
 			);
 			path = macOS;
@@ -596,7 +576,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */,
-				D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */,
+				29C6F4BA3309940F822DE1A8 /* XCRemoteSwiftPackageReference "tv-kit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7993E266B74D93B25DB82750 /* Products */;
@@ -710,7 +690,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				3AD72A2043B011377F21E233 /* CatalogTests.swift in Sources */,
-				0B2CB0DEBF93828C545F438F /* FocusGeometryTests.swift in Sources */,
 				F1F7FC3EB155A53223219CA5 /* MediaRangeReaderTests.swift in Sources */,
 				52CE948B4F394DD9D376C9B1 /* SeikaiTests.swift in Sources */,
 			);
@@ -729,7 +708,6 @@
 				2731A1DF1CCFEC95C7D21785 /* DesignSystem.swift in Sources */,
 				EFD5893B8F4ED4F73DA4B620 /* DiscoverView.swift in Sources */,
 				FDC6A1596AB31F5E294BF39E /* DiscoveryCatalog.swift in Sources */,
-				9A04DEF4F84A6AD263807BEB /* FocusGeometry.swift in Sources */,
 				E67D482D6D4DC6F9AB6E4FF4 /* HomeView.swift in Sources */,
 				7471D564AABB89FC1572F279 /* ImagePipeline.swift in Sources */,
 				2DB02B02B888F5974EFFCD7F /* KeychainStore.swift in Sources */,
@@ -741,8 +719,8 @@
 				30DCBB07ED271074084BCF44 /* MacMediaSession.swift in Sources */,
 				3E740233CBC6D0F399346AE4 /* MacPlatformCopy.swift in Sources */,
 				BED843917EE1E051B282C2B0 /* MacPlatformTypes.swift in Sources */,
-				9C6346D042686D8ADF16570E /* MacPlayerHost.swift in Sources */,
-				CE1124C861CCD31A4C6B8DE3 /* MacRemote.swift in Sources */,
+				4B46F137AAF3AE475914EB2B /* MacRemoteCapture.swift in Sources */,
+				D36ECE52FF57718F50DA389F /* MacRemoteFocus.swift in Sources */,
 				90D657D8F94CDA9081C1D4B0 /* MacTabs.swift in Sources */,
 				5482C720CFDA839579F99CBE /* MacVideoSurfaces.swift in Sources */,
 				237CD7E3925D4F6D6E8F417A /* MainTabView.swift in Sources */,
@@ -755,8 +733,6 @@
 				A166CAF355E2D8FFB19E000B /* PlaybackWait.swift in Sources */,
 				8F21755791A3424479F88FA4 /* PlayerView.swift in Sources */,
 				4E872FBE5CA40E2665F0BC18 /* QuickDetail.swift in Sources */,
-				4F124BF8CE1FD79C80951F05 /* RemoteFocus.swift in Sources */,
-				AABE18E529EBF96A500F60D9 /* RemoteFocusEngine.swift in Sources */,
 				74D17A74D8E658844909E72A /* RootView.swift in Sources */,
 				CC6D1D3296CEF2E78710B82D /* ScheduleView.swift in Sources */,
 				3BCA96F9C1F2794EC9889805 /* SearchCatalog.swift in Sources */,
@@ -1176,20 +1152,20 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		29C6F4BA3309940F822DE1A8 /* XCRemoteSwiftPackageReference "tv-kit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Cufee/tv-kit";
+			requirement = {
+				kind = revision;
+				revision = f93d87bbba0a95455a1c768b0d260b38f45d7354;
+			};
+		};
 		45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/mpvkit/MPVKit";
 			requirement = {
 				kind = exactVersion;
 				version = "1.1.0-n9.0.2";
-			};
-		};
-		D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/Cufee/tv-kit.git";
-			requirement = {
-				kind = revision;
-				revision = f7797dc6bb1504641a89999722a481441bff7b88;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -1207,12 +1183,12 @@
 		};
 		DEC60DD0E377806EEE692680 /* TVPlayerKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
+			package = 29C6F4BA3309940F822DE1A8 /* XCRemoteSwiftPackageReference "tv-kit" */;
 			productName = TVPlayerKit;
 		};
 		F99C0A64F9C6C1EED5203D8A /* TVPlayerKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
+			package = 29C6F4BA3309940F822DE1A8 /* XCRemoteSwiftPackageReference "tv-kit" */;
 			productName = TVPlayerKit;
 		};
 /* End XCSwiftPackageProductDependency section */

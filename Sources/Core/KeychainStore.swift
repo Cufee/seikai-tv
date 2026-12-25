@@ -1,8 +1,23 @@
 import Foundation
 import Security
+#if os(macOS)
+import TVPlayerKit
+#endif
 
 enum KeychainStore {
     private static let scope = SeikaiClient.origin?.absoluteString ?? "unconfigured"
+    #if os(macOS)
+    /// Named after the server, as the Keychain item is.
+    private static var file: TVSecretFile {
+        TVSecretFile("device-\(scope.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "server").json")
+    }
+
+    static func save(_ account: PairedAccount) throws { try file.save(JSONEncoder().encode(account)) }
+    static func load() throws -> PairedAccount? {
+        try file.load().map { try JSONDecoder().decode(PairedAccount.self, from: $0) }
+    }
+    static func delete() throws { try file.delete() }
+    #else
     private static var signedOutKey: String { "seikai.signedOut.\(scope)" }
     private static var storageError: SeikaiClientError {
         .unavailable("Can’t access Keychain. Unlock this device and try again.")
@@ -44,4 +59,5 @@ enum KeychainStore {
         guard status == errSecSuccess || status == errSecItemNotFound else { throw storageError }
         UserDefaults.standard.removeObject(forKey: signedOutKey)
     }
+    #endif
 }

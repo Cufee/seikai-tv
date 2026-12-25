@@ -45,7 +45,7 @@ struct Artwork: View {
                         .overlay {
                             if let episodeNumber {
                                 Text("E\(episodeNumber)")
-                                    .font(.title.bold().monospacedDigit())
+                                    .font(.tv(.title1, weight: .bold).monospacedDigit())
                                     .foregroundStyle(.secondary)
                                     .accessibilityHidden(true)
                             }
@@ -305,7 +305,7 @@ struct EpisodeCardLabel: View {
 }
 
 /// A poster that opens its detail screen. Play/Pause starts the next episode straight away, and holding
-/// Select opens the quick-detail card.
+/// Select opens a menu.
 struct PosterLink: View {
     @Environment(AppState.self) private var appState
     @Environment(\.showQuickDetail) private var showQuickDetail
@@ -334,13 +334,12 @@ struct PosterLink: View {
             guard appState.playPauseStartsPlayback else { return }
             Task { await appState.play(anime: anime) }
         }
-        #if os(tvOS)
         // tvOS 27's card menu beside the lifted poster. Back closes it, as it does every system menu.
         .remoteMenuPreview(artwork: size, radius: TVStyle.cardRadius)
+        #if os(tvOS)
         .contextMenu { PosterMenu(anime: anime) }
         #else
-        // A held Select opens the card and never also the page.
-        .remoteLongPress { showQuickDetail(anime) }
+        .tvContextMenu { posterMenu(for: anime, in: appState, about: showQuickDetail.about) }
         #endif
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint("Hold for quick actions")
@@ -524,7 +523,7 @@ private struct PosterMenu: View {
             Button {
                 Task { await appState.play(anime: anime) }
             } label: {
-                Label(QuickDetailCard.playTitle(for: anime, in: appState), systemImage: "play.fill")
+                Label(appState.playTitle(for: anime), systemImage: "play.fill")
             }
         }
         Menu {

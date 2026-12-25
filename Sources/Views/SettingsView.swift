@@ -1,7 +1,5 @@
-import SwiftUI
-#if os(tvOS)
 import CoreImage.CIFilterBuiltins
-#endif
+import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
@@ -89,7 +87,7 @@ struct SettingsView: View {
                 .padding(.top, 60)
         }
         .background(Theme.canvas.ignoresSafeArea())
-        .navigationDestination(isPresented: $showRemoteTester) { RemoteInputTesterView() }
+        .remotePage(isPresented: $showRemoteTester) { RemoteInputTesterView() }
         .remotePopHandler(isEnabled: showRemoteTester) { showRemoteTester = false }
         .remoteConfirm(
             "Sign out of \(appState.serverHost)?",
@@ -265,14 +263,13 @@ private struct CreditLink: View {
     let title: String
     let url: URL
 
-    #if os(tvOS)
     @State private var showCode = false
 
     var body: some View {
         SettingsLink(title) { showCode = true }
             .remoteSheet(isPresented: $showCode) {
                 VStack(spacing: 28) {
-                    Text(title).font(.title2.bold())
+                    Text(title).font(.tv(.title2, weight: .bold))
                     if let code = qrCode {
                         Image(decorative: code, scale: 1)
                             .interpolation(.none)
@@ -281,7 +278,7 @@ private struct CreditLink: View {
                             .padding(44)
                             .background(.white, in: RoundedRectangle(cornerRadius: 24))
                     }
-                    Text(verbatim: url.absoluteString).font(.body)
+                    Text(verbatim: url.absoluteString).font(.tv(.body))
                     Button("Done") { showCode = false }
                         .tvButtonStyle(TVPillButtonStyle())
                 }
@@ -295,17 +292,6 @@ private struct CreditLink: View {
         guard let image = filter.outputImage else { return nil }
         return CIContext().createCGImage(image, from: image.extent)
     }
-    #else
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        Button { openURL(url) } label: {
-            SettingsRowLabel(title: title, value: url.host())
-        }
-        .tvButtonStyle(TVRowButtonStyle())
-        .accessibilityAddTraits(.isLink)
-    }
-    #endif
 }
 
 // MARK: - Remote Input Tester

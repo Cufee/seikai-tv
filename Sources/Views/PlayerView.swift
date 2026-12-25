@@ -28,9 +28,6 @@ struct PlayerView: View {
                 }
                 .environment(\.tvArtwork, artwork)
                 .environment(\.tvAccent, Theme.accent)
-                #if os(macOS)
-                .environment(\.playerHost, MacPlayerHost.provider)
-                #endif
             }
         }
         .onAppear {
@@ -336,7 +333,7 @@ private struct SourcesPanel: View {
         }
         .padding(36)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .tvGlass(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
         .padding(.horizontal, TVStyle.edge)
         .padding(.bottom, 58)
         .accessibilityElement(children: .contain)

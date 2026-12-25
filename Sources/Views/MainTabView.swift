@@ -77,6 +77,7 @@ extension EnvironmentValues {
     @Entry var openShow = OpenShowAction()
 }
 
+#if os(tvOS)
 /// Posters, collections and the Home spotlight all push onto the same path.
 ///
 /// Do not open a show with `navigationDestination(item:)` or `(isPresented:)`. SwiftUI keeps such a
@@ -90,12 +91,8 @@ struct ShowStack<Root: View>: View {
     @State private var pages = NavigationPath()
 
     private func push<Page: Hashable>(_ page: Page) {
-        #if os(tvOS)
         // Finish the focus handoff before a fast Back can interrupt the first push.
         withTransaction(\.disablesAnimations, true) { pages.append(page) }
-        #else
-        pages.append(page)
-        #endif
     }
 
     var body: some View {
@@ -117,3 +114,4 @@ struct ShowStack<Root: View>: View {
         }
     }
 }
+#endif

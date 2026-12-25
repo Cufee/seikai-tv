@@ -138,6 +138,14 @@ struct AnimeDetailView: View {
             if !didPickInitialRange || quiet { selectedRange = rangeIndex }
             didPickInitialRange = true
             scrolledEpisode = target.id
+            #if os(macOS)
+            // The Mac ignores a position set before the row is laid out.
+            Task {
+                scrolledEpisode = nil
+                try? await Task.sleep(for: .milliseconds(50))
+                scrolledEpisode = target.id
+            }
+            #endif
             // Back from the player scrolls the row to the next episode; focus in the row goes with it, or it
             // would stay on the card just played, now off screen or on another page, with nothing lifted.
             if quiet, case .episode = focus ?? lastFocus {
@@ -336,8 +344,9 @@ struct AnimeDetailView: View {
                 progress: fraction,
                 isWatched: isWatched
             )
-            // Restart early thumbnail misses without replacing the focused button.
-            .id(entry?.freshness?.detailsPending == true)
+            // Restart early thumbnail misses without replacing the focused button. One value shared by every
+            // card made the Mac's lazy row build only the first.
+            .id("\(episode.id) \(entry?.freshness?.detailsPending == true)")
         }
         .tvButtonStyle(.borderless)
         .tvFocused($focus, equals: .episode(episode.episodeNumber))

@@ -7,17 +7,8 @@ extension View {
     /// A focusable view that is not a button, such as a scrollable synopsis.
     func remoteFocusable() -> some View { focusable() }
 
-    /// A text field the remote can move to. tvOS focuses text fields on its own.
-    func remoteTextField() -> some View { self }
-
     /// Back while focus is inside this view.
     func remoteExitCommand(_ action: @escaping () -> Void) -> some View { onExitCommand(perform: action) }
-
-    /// Holding Select on this control.
-    func remoteLongPress(perform action: @escaping () -> Void) -> some View {
-        // Ahead of the control's own press handling: a held Select runs this and never also the press.
-        highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in action() })
-    }
 
     /// The part of a card its hold menu lifts: the artwork alone, `size` at the card's top trailing
     /// corner. Left to the system, the menu enlarged the whole card, its caption too.
@@ -95,9 +86,22 @@ extension View {
         .closesModalOnBack(item.wrappedValue != nil) { item.wrappedValue = nil }
     }
 
-    func remoteSearchable(text: Binding<String>, prompt: Text) -> some View {
-        searchable(text: text, prompt: prompt)
+    func remoteSearchable(text: Binding<String>, prompt: String) -> some View {
+        searchable(text: text, prompt: Text(prompt))
     }
+
+    /// A page of its own over this one.
+    func remotePage<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
+        navigationDestination(isPresented: isPresented, destination: content)
+    }
+}
+
+/// A field for a number that can be left empty.
+struct NumberField: View {
+    let title: String
+    @Binding var text: String
+
+    var body: some View { TextField(title, text: $text, prompt: Text("Any")).keyboardType(.numberPad) }
 }
 
 /// A row of choices the remote moves along, such as the Library's lists or a show's episode ranges.

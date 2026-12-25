@@ -303,7 +303,7 @@ struct HeroView: View {
     }
 
     private var playTitle: String {
-        guard let episode = item.episode else { return QuickDetailCard.playTitle(for: anime, in: appState) }
+        guard let episode = item.episode else { return appState.playTitle(for: anime) }
         guard let minutesLeft else { return "Play E\(episode.episodeNumber)" }
         return "Resume E\(episode.episodeNumber)  ·  \(minutesLeft) min left"
     }

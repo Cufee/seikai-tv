@@ -16,8 +16,8 @@ settings:
     DEAD_CODE_STRIPPING: YES
 packages:
   tv-kit:
-    url: https://github.com/Cufee/tv-kit.git
-    revision: f7797dc6bb1504641a89999722a481441bff7b88
+    url: https://github.com/Cufee/tv-kit
+    revision: f93d87bbba0a95455a1c768b0d260b38f45d7354
   MPVKit:
     url: https://github.com/mpvkit/MPVKit
     exactVersion: "1.1.0-n9.0.2"
@@ -104,7 +104,6 @@ targets:
     platform: macOS
     sources:
       - path: Tests
-      - path: MacTests
     dependencies:
       - target: SeikaiMac
     settings:

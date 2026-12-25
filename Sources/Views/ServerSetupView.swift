@@ -22,7 +22,7 @@ struct ServerSetupView: View {
             } else if exchanging {
                 ProgressView("Signing in…")
             } else if let account, let pairing {
-                Text("Sign in as \(account)?").font(.title2.bold())
+                Text("Sign in as \(account)?").font(.tv(.title2, weight: .bold))
                 Text("Continue only if you approved this device.").foregroundStyle(TVStyle.textSecondary)
                 HStack(spacing: 36) {
                     Button("Continue") {
@@ -49,7 +49,7 @@ struct ServerSetupView: View {
                     .foregroundStyle(TVStyle.textSecondary)
             } else if let pairing {
                 Text("On your phone, open").foregroundStyle(TVStyle.textSecondary)
-                Text(verbatim: pairing.verificationUrl).font(.title2.bold())
+                Text(verbatim: pairing.verificationUrl).font(.tv(.title2, weight: .bold))
                 Text("Sign in with your passkey and enter this code.").foregroundStyle(TVStyle.textSecondary)
                 Text(verbatim: pairing.code)
                     .font(.system(size: 72, weight: .semibold, design: .monospaced)).tracking(12)

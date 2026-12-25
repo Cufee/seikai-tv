@@ -95,7 +95,7 @@ struct SearchView: View {
                 get: { search.query },
                 set: { appState.setSearchQuery($0) }
             ),
-            prompt: Text("Anime titles")
+            prompt: "Anime titles"
         )
         .remoteSheet(isPresented: $showingFilters) {
             SearchFilterSheet(filters: search.criteria.filters) { filters in
@@ -359,7 +359,7 @@ private struct SearchFilterSheet: View {
 
     var body: some View {
         VStack(spacing: 40) {
-            Text("Filters").font(.title2.bold())
+            Text("Filters").font(.tv(.title2, weight: .bold))
             HStack(spacing: 28) {
                 menu("Format", $filters.format, SearchFilters.formats)
                 menu("Status", $filters.status, SearchFilters.statuses)
@@ -367,7 +367,6 @@ private struct SearchFilterSheet: View {
             }
             .tvFocusSection()
 
-            // Left and Right edit the text on Mac; Up and Down move between fields.
             numberField("Year (1900–2100)", text: $year)
             numberField("Minimum score (0–100)", text: $score)
 
@@ -408,11 +407,7 @@ private struct SearchFilterSheet: View {
         HStack(spacing: 32) {
             Text(title).font(.system(size: 26, weight: .medium))
             Spacer()
-            TextField(title, text: text, prompt: Text("Any"))
-                #if os(tvOS)
-                .keyboardType(.numberPad)
-                #endif
-                .remoteTextField()
+            NumberField(title: title, text: text)
                 .frame(width: 400)
         }
         .frame(width: 800)
