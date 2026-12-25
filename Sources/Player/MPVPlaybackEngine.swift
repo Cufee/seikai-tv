@@ -465,6 +465,14 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         setOption(handle, "hwdec-software-fallback", "yes")
         setOption(handle, "video-rotate", "no")
         setOption(handle, "keep-open", "yes")
+        #if os(macOS)
+        // mpv's own Lua scripts, all unused here. LuaJIT writes machine code for them, and macOS kills an app
+        // with the hardened runtime for running it.
+        for script in ["ytdl", "load-stats-overlay", "load-console", "load-auto-profiles", "load-select",
+                       "load-positioning", "load-commands", "load-context-menu"] {
+            setOption(handle, script, "no")
+        }
+        #endif
         // Tell libmpv's ao_audiounit NOT to set AVAudioSessionCategoryOptionMixWithOthers (which it does
         // whenever audio-exclusive=no). MixWithOthers disqualifies the app from tvOS Now Playing ownership,
         // causing Bluetooth/AirPods play/pause buttons to resume background music instead of controlling Seikai.
