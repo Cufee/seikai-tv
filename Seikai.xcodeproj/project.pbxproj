@@ -1157,7 +1157,7 @@
 			repositoryURL = "https://github.com/Cufee/tv-kit";
 			requirement = {
 				kind = revision;
-				revision = 7548fc8dd27be148aefc881d231eb5d86eb87748;
+				revision = 7bab033e62af483fd1808aceaa85551eda6a22c1;
 			};
 		};
 		45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */ = {
