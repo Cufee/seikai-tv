@@ -472,6 +472,9 @@ public final class MPVPlaybackEngine: PlaybackEngine {
                        "load-positioning", "load-commands", "load-context-menu"] {
             setOption(handle, script, "no")
         }
+        // mpv 0.41 tries coreaudio first. When that fails to start, it leaves a listener on freed memory, which
+        // crashes the app the next time the Mac's sound devices change.
+        setOption(handle, "ao", "avfoundation")
         #endif
         // Tell libmpv's ao_audiounit NOT to set AVAudioSessionCategoryOptionMixWithOthers (which it does
         // whenever audio-exclusive=no). MixWithOthers disqualifies the app from tvOS Now Playing ownership,
