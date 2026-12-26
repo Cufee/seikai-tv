@@ -78,6 +78,10 @@ struct DiscoverView: View {
     private static let rowOverlap: CGFloat =
         (1080 - inspectorHeight - barHeight) - 2 * (TVStyle.shelfHeaderHeight + Theme.posterCardHeight / 2)
     private static let archiveHeaderID = "archive"
+    #if os(macOS)
+    /// From the season section's top to the middle of its controls.
+    private static let archiveControlsMiddle: CGFloat = 130
+    #endif
     /// What a row's captions and bottom margin add under its posters, for the loading placeholders.
     private static let skeletonCaption = Theme.posterCardHeight - TVStyle.posterSize.height + TVStyle.shelfBottomInset
 
@@ -239,6 +243,7 @@ struct DiscoverView: View {
             let spot = Spot(row: shelf.id.rawValue, anime: anime.id)
             handOff(isDone: { focus == spot }, apply: { focus = spot })
         }
+        #if os(tvOS)
         // The season controls are shorter than a row, so focus scrolling alone stopped with the last row
         // half under the category bar. They stop where a row's title does instead.
         .onChange(of: archiveSeasonFocused || archiveYearFocus != nil) { _, entered in
@@ -251,6 +256,7 @@ struct DiscoverView: View {
                 scrollPosition.scrollTo(id: Self.archiveHeaderID, anchor: UnitPoint(x: 0, y: Self.rowOverlap / height))
             }
         }
+        #endif
         .onChange(of: archiveRetryFocused) { _, focused in
             if focused {
                 archiveRetryArmed = true
@@ -514,6 +520,10 @@ struct DiscoverView: View {
         .padding(.top, 26)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tvFocusSection()
+        #if os(macOS)
+        // The section's top just below the category bar, where tvOS scrolls it.
+        .tvFocusScroll { control, _ in control.midY - Self.rowOverlap - Self.archiveControlsMiddle }
+        #endif
         .overlay(alignment: .top) {
             Color.clear.frame(height: 1).id(Self.archiveHeaderID)
         }
