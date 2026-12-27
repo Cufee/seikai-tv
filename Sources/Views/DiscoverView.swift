@@ -81,6 +81,9 @@ struct DiscoverView: View {
     #if os(macOS)
     /// From the season section's top to the middle of its controls.
     private static let archiveControlsMiddle: CGFloat = 130
+    private static let archiveGap = TVStyle.cardGap
+    #else
+    private static let archiveGap: CGFloat = 64
     #endif
     /// What a row's captions and bottom margin add under its posters, for the loading placeholders.
     private static let skeletonCaption = Theme.posterCardHeight - TVStyle.posterSize.height + TVStyle.shelfBottomInset
@@ -537,7 +540,7 @@ struct DiscoverView: View {
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, rowItems in
                     let rowID = "\(Self.archiveHeaderID)-\(index)"
-                    HStack(alignment: .top, spacing: 64) {
+                    HStack(alignment: .top, spacing: Self.archiveGap) {
                         ForEach(rowItems) { anime in
                             PosterLink(anime: anime, score: Format.score(anime.meanScore))
                                 .tvFocused($focus, equals: Spot(row: rowID, anime: anime.id))
@@ -549,7 +552,10 @@ struct DiscoverView: View {
                     .padding(.top, TVStyle.shelfHeaderHeight)
                     .padding(.bottom, TVStyle.shelfBottomInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tvFocusSection()
+                    // A section on the Mac returns to its last poster, so Up and Down changed columns.
+                    #if os(tvOS)
+                    .focusSection()
+                    #endif
                 }
             }
         } else if let failure = catalog.archiveFailure[archiveSeason] {
