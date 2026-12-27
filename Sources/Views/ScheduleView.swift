@@ -53,6 +53,7 @@ final class AiringSchedule {
     var attempt = 0
     private(set) var pages: [String: SchedulePage] = [:]
     private(set) var failures: [String: String] = [:]
+    private(set) var loading: Set<String> = []
     private let calendar: Calendar
 
     init(calendar: Calendar = .autoupdatingCurrent) {
@@ -81,17 +82,19 @@ final class AiringSchedule {
             for date in day.utcDates {
                 if let page = pages[date], page.freshness?.stale != true,
                    Date().timeIntervalSince(page.loadedAt) < 300 { continue }
-                failures[date] = nil
                 group.addTask { await self.load(date, using: client) }
             }
         }
     }
 
     private func load(_ date: String, using client: SeikaiClient) async {
+        loading.insert(date)
+        defer { loading.remove(date) }
         do {
             let page = try await client.schedule(utcDate: date)
             guard !Task.isCancelled else { return }
             pages[date] = page
+            failures[date] = nil
         } catch {
             guard !Task.isCancelled else { return }
             failures[date] = SeikaiClientError.viewerMessage(for: error, host: client.host)
@@ -137,7 +140,8 @@ struct ScheduleStatus: View {
             HStack(spacing: 24) {
                 if let failure {
                     Text(empty ? "Couldn't load the schedule. \(failure)" : "Some airings couldn't load. \(failure)")
-                    Button("Try Again") { schedule.attempt += 1 }
+                    // Stays through a retry, so focus keeps its place.
+                    Button(schedule.loading.isDisjoint(with: dates) ? "Try Again" : "Trying Again…") { schedule.attempt += 1 }
                         .tvButtonStyle(TVPillButtonStyle())
                 } else if missing {
                     ProgressView()
