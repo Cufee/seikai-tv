@@ -349,7 +349,7 @@ private struct SourcesPanel: View {
                 focus = preferredFocusID
             }
         }
-        .defaultFocus($focus, preferredFocusID, priority: .userInitiated)
+        .tvDefaultFocus($focus, preferredFocusID)
     }
 
     private var preferredFocusID: String {

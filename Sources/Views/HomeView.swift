@@ -217,8 +217,7 @@ struct HomeView: View {
         .tvButtonStyle(TVPillButtonStyle())
         .padding(.horizontal, TVStyle.edge)
         .padding(.top, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tvFocusSection()
+        .tvFocusRow()
     }
 
     private var notice: (symbol: String, text: String)? {

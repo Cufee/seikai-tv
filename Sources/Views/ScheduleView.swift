@@ -154,6 +154,7 @@ struct ScheduleStatus: View {
             .foregroundStyle(TVStyle.textSecondary)
             .padding(.horizontal, TVStyle.edge)
             .padding(.vertical, 12)
+            .tvFocusRow()
         }
     }
 }
@@ -188,7 +189,9 @@ struct ScheduleView: View {
                             Text(message)
                             Button("Retry Library") { Task { await appState.refreshAll() } }
                                 .tvButtonStyle(TVPillButtonStyle())
-                        }.padding(.horizontal, TVStyle.edge)
+                        }
+                        .padding(.horizontal, TVStyle.edge)
+                        .tvFocusRow()
                     } else {
                         ProgressView("Loading your list…").padding(.horizontal, TVStyle.edge)
                     }
@@ -232,6 +235,7 @@ struct ScheduleView: View {
                 TabsPicker(title: "Show airings", selection: $schedule.mine, options: [false, true]) { $0 ? "My List" : "All" }
                     .fixedSize()
             }
+            .tvFocusRow()
             HStack(spacing: 24) {
                 Button { selection.wrappedValue = days[index - 1] } label: { Image(systemName: "chevron.left") }
                     .accessibilityLabel("Previous day")
@@ -245,7 +249,7 @@ struct ScheduleView: View {
                     .disabled(index == days.count - 1)
                     .tvButtonStyle(TVPillButtonStyle())
             }
-            .tvFocusSection()
+            .tvFocusRow()
         }
         .padding(.horizontal, TVStyle.edge)
     }

@@ -87,7 +87,7 @@ struct LibraryView: View {
             }
         }
         .padding(.horizontal, TVStyle.edge)
-        .tvFocusSection()
+        .tvFocusRow()
     }
 
     @ViewBuilder

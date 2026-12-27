@@ -279,10 +279,10 @@ struct AnimeDetailView: View {
                             }
                             .scrollIndicators(.never)
                             .scrollClipDisabled()
-                            .tvFocusSection()
                         }
                     }
                     .padding(.horizontal, TVStyle.edge)
+                    .tvFocusRow()
 
                     ScrollView(.horizontal) {
                         LazyHStack(alignment: .top, spacing: TVStyle.cardGap) {

@@ -342,7 +342,7 @@ struct DiscoverView: View {
         .padding(.horizontal, TVStyle.edge)
         .padding(.top, 6)
         .frame(height: Self.barHeight, alignment: .top)
-        .tvFocusSection()
+        .tvFocusRow()
         .accessibilityIdentifier("discover.categories")
     }
 
@@ -465,8 +465,7 @@ struct DiscoverView: View {
         .padding(.horizontal, TVStyle.edge)
         .padding(.top, 8)
         .padding(.bottom, category == .seasonal ? 30 : 0)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tvFocusSection()
+        .tvFocusRow()
         .accessibilityIdentifier("discover.categoryNote")
     }
 
@@ -521,8 +520,7 @@ struct DiscoverView: View {
         }
         .padding(.horizontal, TVStyle.edge)
         .padding(.top, 26)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tvFocusSection()
+        .tvFocusRow()
         #if os(macOS)
         // The section's top just below the category bar, where tvOS scrolls it.
         .tvFocusScroll { control, _ in control.midY - Self.rowOverlap - Self.archiveControlsMiddle }
@@ -551,8 +549,7 @@ struct DiscoverView: View {
                     // the bar with the row before it out of sight.
                     .padding(.top, TVStyle.shelfHeaderHeight)
                     .padding(.bottom, TVStyle.shelfBottomInset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .tvFocusSection()
+                    .tvFocusRow()
                 }
             }
         } else if let failure = catalog.archiveFailure[archiveSeason] {
@@ -570,6 +567,7 @@ struct DiscoverView: View {
             }
             .padding(.horizontal, TVStyle.edge)
             .padding(.vertical, 40)
+            .tvFocusRow()
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity)

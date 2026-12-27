@@ -189,7 +189,7 @@ struct SearchView: View {
             .accessibilityIdentifier("search.clear")
         }
         .padding(.horizontal, TVStyle.edge)
-        .tvFocusSection()
+        .tvFocusRow()
     }
 
     private struct Page: Equatable {
