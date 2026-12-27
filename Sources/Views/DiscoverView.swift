@@ -552,10 +552,7 @@ struct DiscoverView: View {
                     .padding(.top, TVStyle.shelfHeaderHeight)
                     .padding(.bottom, TVStyle.shelfBottomInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    // A section on the Mac returns to its last poster, so Up and Down changed columns.
-                    #if os(tvOS)
-                    .focusSection()
-                    #endif
+                    .tvFocusSection()
                 }
             }
         } else if let failure = catalog.archiveFailure[archiveSeason] {
