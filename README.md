@@ -30,7 +30,7 @@ You need an account on a compatible **Seikai v1** service with playback enabled.
 2. Set `DEVELOPMENT_TEAM` and your own `SEIKAI_TV_BUNDLE_ID` or `SEIKAI_MAC_BUNDLE_ID`. Run on a physical Apple TV or Mac. An empty host selects the demo on Mac and disables connections on a physical TV.
 3. Open the displayed address on your phone, sign in with a passkey and enter the code. Check the account on your TV or Mac before choosing **Continue**.
 
-The host is part of the built app. Never put a password or token in a build setting. The app keeps its device grant in Keychain, scoped to the bundle and server. **Settings → Sign Out** removes the local grant. Your library and progress stay on the server.
+The host is part of the built app. Never put a password or token in a build setting. The app keeps its device grant in Keychain on Apple TV and in a file only your account can read on Mac, scoped to the bundle and server. **Settings → Sign Out** removes the local grant. Your library and progress stay on the server.
 
 **Settings → Openings and Endings** lets you show a skip button, skip automatically or turn skipping off. After playback starts, the app asks your server for opening, recap and ending times. If you turn skipping off, it makes no request. If the server has no timings or doesn’t support skips, playback continues normally.
 
