@@ -66,13 +66,20 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     /// `seikai://` links from the launcher's Top Shelf. One that arrives at launch waits on `AppState`
     /// until Home is signed in.
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where appState.open(url: url) { break }
+        for url in urls where open(url) { break }
     }
 
     @objc private func handleGetURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
         guard let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
               let url = URL(string: text) else { return }
-        appState.open(url: url)
+        open(url)
+    }
+
+    @discardableResult
+    private func open(_ url: URL) -> Bool {
+        guard appState.open(url: url) else { return false }
+        TVAppWindow.dismissPresentations()
+        return true
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

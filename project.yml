@@ -16,8 +16,8 @@ settings:
     DEAD_CODE_STRIPPING: YES
 packages:
   tv-kit:
-    url: https://github.com/Cufee/tv-kit
-    revision: 1f7995711906368ccc4be1661028e2898396c979
+    url: https://github.com/Cufee/tv-kit.git
+    exactVersion: "0.4.0"
   MPVKit:
     url: https://github.com/mpvkit/MPVKit
     exactVersion: "1.1.0-n9.0.2"

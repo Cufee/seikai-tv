@@ -576,7 +576,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */,
-				29C6F4BA3309940F822DE1A8 /* XCRemoteSwiftPackageReference "tv-kit" */,
+				D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7993E266B74D93B25DB82750 /* Products */;
@@ -1152,20 +1152,20 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		29C6F4BA3309940F822DE1A8 /* XCRemoteSwiftPackageReference "tv-kit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/Cufee/tv-kit";
-			requirement = {
-				kind = revision;
-				revision = 1f7995711906368ccc4be1661028e2898396c979;
-			};
-		};
 		45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/mpvkit/MPVKit";
 			requirement = {
 				kind = exactVersion;
 				version = "1.1.0-n9.0.2";
+			};
+		};
+		D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Cufee/tv-kit.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.4.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -1183,12 +1183,12 @@
 		};
 		DEC60DD0E377806EEE692680 /* TVPlayerKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 29C6F4BA3309940F822DE1A8 /* XCRemoteSwiftPackageReference "tv-kit" */;
+			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
 			productName = TVPlayerKit;
 		};
 		F99C0A64F9C6C1EED5203D8A /* TVPlayerKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 29C6F4BA3309940F822DE1A8 /* XCRemoteSwiftPackageReference "tv-kit" */;
+			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
 			productName = TVPlayerKit;
 		};
 /* End XCSwiftPackageProductDependency section */
