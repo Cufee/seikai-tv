@@ -105,6 +105,12 @@ public final class AppState {
 
     public var autoPlayNextEnabled: Bool { didSet { defaults.set(autoPlayNextEnabled, forKey: "pref.autoPlayNext") } }
     var skipMode: SkipMode { didSet { defaults.set(skipMode.rawValue, forKey: "pref.skipMode") } }
+    public var levelsVolume: Bool {
+        didSet {
+            defaults.set(levelsVolume, forKey: "pref.levelVolume")
+            loudness.setOn(levelsVolume, on: engine)
+        }
+    }
     public var playbackRate: Float { didSet { defaults.set(playbackRate, forKey: "pref.playbackRate") } }
     public var stillWatchingLimit: Int { didSet { defaults.set(stillWatchingLimit, forKey: "pref.stillWatchingLimit") } }
     public var showPlaybackStatsOverlay: Bool { didSet { defaults.set(showPlaybackStatsOverlay, forKey: "pref.statsOverlay") } }
@@ -190,7 +196,9 @@ public final class AppState {
 
     init(client: SeikaiClient, defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        loudness = LoudnessMatcher(defaults: defaults)
+        let levelsVolume = defaults.object(forKey: "pref.levelVolume") as? Bool ?? true
+        self.levelsVolume = levelsVolume
+        loudness = LoudnessMatcher(defaults: defaults, isOn: levelsVolume)
         preferredResolution = defaults.string(forKey: Self.resolutionKey)
         self.client = client
         autoPlayNextEnabled = defaults.object(forKey: "pref.autoPlayNext") as? Bool ?? true

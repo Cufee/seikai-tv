@@ -638,9 +638,11 @@ public final class MPVPlaybackEngine: PlaybackEngine {
                 }
 
             case MPV_EVENT_PROPERTY_CHANGE:
-                guard isActivePlayback,
-                      let propPtr = ev.data?.assumingMemoryBound(to: mpv_event_property.self),
-                      let tag = PropTag(rawValue: ev.reply_userdata) else { break }
+                // Between files, mpv says that there is no sound. Without that, the last file's mix would pass for
+                // the next one's until its own is known.
+                guard let propPtr = ev.data?.assumingMemoryBound(to: mpv_event_property.self),
+                      let tag = PropTag(rawValue: ev.reply_userdata),
+                      isActivePlayback || tag == .audioStream || tag == .audioLayout else { break }
                 handlePropertyChange(tag: tag, prop: propPtr.pointee)
 
             case MPV_EVENT_LOG_MESSAGE:

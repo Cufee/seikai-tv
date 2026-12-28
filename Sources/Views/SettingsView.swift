@@ -37,6 +37,8 @@ struct SettingsView: View {
                         selection: Binding(get: { appState.playbackRate }, set: { appState.setPlaybackRate($0) }),
                         options: [0.75, 1.0, 1.25, 1.5, 2.0].map { ($0, $0 == 1 ? "Normal" : TVFormat.rate($0)) }
                     )
+                    SettingsToggle("Level Volume", detail: "Plays every video at a similar volume, without changing its dynamics.",
+                                   isOn: $state.levelsVolume)
                 }
 
                 SettingsSection("Remote") {
@@ -174,15 +176,24 @@ struct SettingsSection<Content: View>: View {
 
 struct SettingsRowLabel: View {
     let title: String
+    var detail: String? = nil
     var value: String? = nil
     var showsChevron = false
     @Environment(\.tvRowIsFocused) private var isFocused
 
     var body: some View {
         HStack(spacing: 20) {
-            Text(title)
-                .font(.system(size: 29, weight: .medium))
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 29, weight: .medium))
+                    .lineLimit(1)
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 23))
+                        .foregroundStyle(isFocused ? Color.black.opacity(0.6) : TVStyle.textSecondary)
+                }
+            }
+            .padding(.vertical, detail == nil ? 0 : 14)
             Spacer(minLength: 20)
             if let value {
                 Text(value)
@@ -202,10 +213,12 @@ struct SettingsRowLabel: View {
 /// On/off row. Select flips it, the tvOS Settings convention.
 struct SettingsToggle: View {
     let title: String
+    let detail: String?
     @Binding var isOn: Bool
 
-    init(_ title: String, isOn: Binding<Bool>) {
+    init(_ title: String, detail: String? = nil, isOn: Binding<Bool>) {
         self.title = title
+        self.detail = detail
         self._isOn = isOn
     }
 
@@ -213,9 +226,9 @@ struct SettingsToggle: View {
         Button {
             isOn.toggle()
         } label: {
-            SettingsRowLabel(title: title, value: isOn ? "On" : "Off")
+            SettingsRowLabel(title: title, detail: detail, value: isOn ? "On" : "Off")
         }
-        .tvButtonStyle(TVRowButtonStyle())
+        .tvButtonStyle(TVRowButtonStyle(multiline: detail != nil))
     }
 }
 
