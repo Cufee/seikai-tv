@@ -7,7 +7,7 @@ import QuartzCore
 /// or an mpv handle never leaks into the UI. Conforming classes are `@Observable`; views read these
 /// properties directly.
 @MainActor
-public protocol PlaybackEngine: PlayerEngine {
+public protocol PlaybackEngine: PlayerEngine, MatchedPlayer {
     var engineName: String { get }
     var duration: Double { get }
     /// Why playback ended or stopped; distinguishes natural A/V end (even on subtitle-inflated MKVs)
@@ -49,6 +49,9 @@ public extension PlaybackEngine {
         load(url: url, headers: headers, startTime: startTime, length: length, etag: etag, startPaused: false)
     }
     var receivedBytes: UInt64? { nil }
+    func setGain(_ gain: Double) {}
+    var playingAudio: PlayingAudio? { nil }
+    var bufferedSeconds: Double { 0 }
     func setBackgrounded(_ backgrounded: Bool) {}
     func warmup() {}
     var positionConfirmed: Bool { ttffMs != nil }

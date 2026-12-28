@@ -127,6 +127,7 @@ public final class AppState {
 
     private var monitorTask: Task<Void, Never>?
     private var skipTask: Task<Void, Never>?
+    private let loudness: LoudnessMatcher
     /// True while a panel is open over the player: the Up Next countdown waits, so the next episode
     /// doesn't start while the viewer is choosing one in the Episodes row.
     public var isAutoNextHeld = false
@@ -189,6 +190,7 @@ public final class AppState {
 
     init(client: SeikaiClient, defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        loudness = LoudnessMatcher(defaults: defaults)
         preferredResolution = defaults.string(forKey: Self.resolutionKey)
         self.client = client
         autoPlayNextEnabled = defaults.object(forKey: "pref.autoPlayNext") as? Bool ?? true
@@ -258,6 +260,7 @@ public final class AppState {
         do { try KeychainStore.delete() }
         catch { storageError = error.localizedDescription }
         closePlayer()
+        loudness.forget()
         historyRefresh = nil
         viewerReads = [:]
         continueWatchingEdit?.cancel()
@@ -891,6 +894,8 @@ public final class AppState {
                 preparingMs = Int((ProcessInfo.processInfo.systemUptime - playStarted) * 1000)
             }
             transitionAudio.recheckRoute()
+            loudness.start(.init(file: "\(source.id)/\(episodeID)", series: "\(anime.id)"),
+                           file: .init(url: item.url, headers: item.headers, length: playback.length, etag: playback.etag), on: engine)
             engine.load(url: item.url, headers: item.headers, startTime: item.resumeTime,
                         length: playback.length, etag: playback.etag, startPaused: pauseOnLoad)
             isStartingStream = false
@@ -974,6 +979,7 @@ public final class AppState {
             }
             self.writer = nil
         }
+        loudness.stop()
         if activeItem != nil { engine.stop() }
         activeItem = nil
     }
@@ -1027,6 +1033,7 @@ public final class AppState {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self, generation == self.playGeneration, !Task.isCancelled else { return }
                 let engine = self.engine
+                self.loudness.update(engine)
                 if let ttff = engine.ttffMs, self.metrics.startupTTFFMs == nil {
                     self.metrics.startupTTFFMs = ttff
                     // An unlabeled manual release can supply its height once
@@ -1093,7 +1100,10 @@ public final class AppState {
                     }
                     self.sourceRecovery.finishRecoveryAttempt(exhausted: true)
                     self.reportPlay()
-                    if case .failed = engine.status { return }
+                    if case .failed = engine.status {
+                        self.loudness.stop()
+                        return
+                    }
                 }
                 let previous = self.autoNext.state
                 self.autoNext.update(currentTime: engine.confirmedTime ?? 0, duration: engine.displayDuration,

@@ -34,6 +34,8 @@ The host is part of the built app. Never put a password or token in a build sett
 
 **Settings → Openings and Endings** lets you show a skip button, skip automatically or turn skipping off. After playback starts, the app asks your server for opening, recap and ending times. If you turn skipping off, it makes no request. If the server has no timings or doesn’t support skips, playback continues normally.
 
+Episodes play at the same loudness, turned down by a fixed amount to −23 LUFS. The sound isn't compressed, and quiet episodes aren't raised. The app measures an episode while it plays by reading short excerpts from the rest of the file, usually a tenth to a sixth of it. It starts an excerpt only with 20 seconds of playback buffered, stops reading below 10, and remembers the result for the next time and the next episode.
+
 On Mac, a launcher can listen for `<bundle-id>.ready` and post `<bundle-id>.quit` using Darwin notifications. To share Continue Watching with a launcher, set `SEIKAI_SHELF_FOLDER` to a dedicated folder relative to Application Support. This writes viewing history and artwork to disk. Sign out before changing the folder, server or bundle ID to remove the export. Leave the folder blank to disable sharing.
 
 ## Build and test

@@ -18,7 +18,9 @@
 		171CE11C504CEA7934C5FB00 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = CE61790940FE6F875FEA3F52 /* MPVKit */; };
 		1A8D414CCC4AC2D17E4736FE /* SearchCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE9238F84C5688A55F7821C8 /* SearchCatalog.swift */; };
 		1BDEF7795BAA22CD0D1062C9 /* BrowseViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B2CEC5F0CEFDF979305298 /* BrowseViews.swift */; };
+		1D9EB520D9F510BCBAE2CB1D /* LoudnessScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06C54219EF3FEEACDAF265F /* LoudnessScan.swift */; };
 		1EE8BFCE324B91733FFDFA6C /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B3FDA76DB6243F4EACB69EE /* PlayerView.swift */; };
+		2075957475DA28F6CA817E43 /* LoudnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA741CDBBE2891AB24285290 /* LoudnessTests.swift */; };
 		21C7DD3709C8FD9C60107098 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0415C0B679C78D640EA99739 /* MPVKit */; };
 		223A9E204A7173D841D9F43D /* TVPlayerKit in Frameworks */ = {isa = PBXBuildFile; productRef = F99C0A64F9C6C1EED5203D8A /* TVPlayerKit */; };
 		237CD7E3925D4F6D6E8F417A /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B3BE081BBC7092DCD39A04 /* MainTabView.swift */; };
@@ -69,13 +71,17 @@
 		86AF7A7056AE308E549C0862 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC2B567B96A1B26AEF03FC60 /* LibraryView.swift */; };
 		88877EC6C4548B09C375CBFC /* Brand.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EF6E1ADAC8E2DE289E2FE690 /* Brand.xcassets */; };
 		8935076C03C4172CB67C2CF3 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5041E874ED64564AF6067D85 /* AppState.swift */; };
+		8F15D2F25DD57ED6EC962720 /* LoudnessMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E10C0F8D9611E140CD36734 /* LoudnessMatcher.swift */; };
 		8F21755791A3424479F88FA4 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B3FDA76DB6243F4EACB69EE /* PlayerView.swift */; };
+		905C25CD7F9D3ACDF993174B /* LoudnessScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06C54219EF3FEEACDAF265F /* LoudnessScan.swift */; };
 		90D657D8F94CDA9081C1D4B0 /* MacTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A073C7904E34A70BFAB31AC /* MacTabs.swift */; };
 		90F881EBE61EEE3E2B3C2DBA /* AutoNextController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400D6A8FB3E36E0ED5063747 /* AutoNextController.swift */; };
 		9359E065166C5635615A023B /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A256CDD858F24AB40E8815E /* ServerSetupView.swift */; };
 		9483C7B2B9872B7CD9474FE6 /* CatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF98112678E33C01478C2923 /* CatalogTests.swift */; };
+		98F7D537A4E885AD8C5F316A /* LoudnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA741CDBBE2891AB24285290 /* LoudnessTests.swift */; };
 		A0CCB57D7F19E89CA8BFB8FE /* TVRemoteFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C28200630D3D6A6B30BFEF3 /* TVRemoteFocus.swift */; };
 		A166CAF355E2D8FFB19E000B /* PlaybackWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82F35AFD3AA427210062693 /* PlaybackWait.swift */; };
+		A3BE9D07DCA314B73417F051 /* LoudnessMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E10C0F8D9611E140CD36734 /* LoudnessMatcher.swift */; };
 		A3F1CB4543C2F5F8640193FA /* NowPlayingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DC2515CDDDB5EEBBCDA510 /* NowPlayingCoordinator.swift */; };
 		A4AF8007FF1726E0146C665E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88A350376DE3985387C6E11E /* SettingsView.swift */; };
 		A69EBCDC25A534A194DA08B2 /* BuildProfileInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6793B1644228CA594C4A05A /* BuildProfileInfo.swift */; };
@@ -145,6 +151,7 @@
 		08EA01F822BF5E8715499D96 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		0A9336389E8C400CFFFF4438 /* AVKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVKit.framework; path = System/Library/Frameworks/AVKit.framework; sourceTree = SDKROOT; };
 		0B179E9092993A9C3CB077AC /* PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEngine.swift; sourceTree = "<group>"; };
+		0E10C0F8D9611E140CD36734 /* LoudnessMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoudnessMatcher.swift; sourceTree = "<group>"; };
 		0F00DBFDEE5DE67F056C44FE /* MediaStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaStream.swift; sourceTree = "<group>"; };
 		145B9A87DA6C44AACAA76C52 /* BrowseRemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseRemoteTests.swift; sourceTree = "<group>"; };
 		18547B942566D8EF707F7D95 /* Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
@@ -193,6 +200,7 @@
 		B6793B1644228CA594C4A05A /* BuildProfileInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildProfileInfo.swift; sourceTree = "<group>"; };
 		BC2B567B96A1B26AEF03FC60 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		BE3151713E9967917F765B1D /* TVPlatformCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlatformCopy.swift; sourceTree = "<group>"; };
+		C06C54219EF3FEEACDAF265F /* LoudnessScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoudnessScan.swift; sourceTree = "<group>"; };
 		D1068A17E4D7799F313EE068 /* ViewingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewingModels.swift; sourceTree = "<group>"; };
 		D12DD7B75F4C715D81EDED6C /* TopShelfFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelfFeed.swift; sourceTree = "<group>"; };
 		D254870F1254A787F929A8A1 /* AnimeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimeDetailView.swift; sourceTree = "<group>"; };
@@ -209,6 +217,7 @@
 		F8406AE5B2451DB5295D931F /* Defaults.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Defaults.xcconfig; sourceTree = "<group>"; };
 		F85A6A4D4B2CE63B9BBD2565 /* TVPlayerKitExports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlayerKitExports.swift; sourceTree = "<group>"; };
 		F953C70D529F59C19F499957 /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
+		FA741CDBBE2891AB24285290 /* LoudnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoudnessTests.swift; sourceTree = "<group>"; };
 		FE9238F84C5688A55F7821C8 /* SearchCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchCatalog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -263,6 +272,8 @@
 			isa = PBXGroup;
 			children = (
 				400D6A8FB3E36E0ED5063747 /* AutoNextController.swift */,
+				0E10C0F8D9611E140CD36734 /* LoudnessMatcher.swift */,
+				C06C54219EF3FEEACDAF265F /* LoudnessScan.swift */,
 				75D84FBACA8940FF672C2F78 /* MediaRangeReader.swift */,
 				0F00DBFDEE5DE67F056C44FE /* MediaStream.swift */,
 				3D21AE6BD8BF0DB841B3B88B /* MPVPlaybackEngine.swift */,
@@ -416,6 +427,7 @@
 			isa = PBXGroup;
 			children = (
 				EF98112678E33C01478C2923 /* CatalogTests.swift */,
+				FA741CDBBE2891AB24285290 /* LoudnessTests.swift */,
 				4C1E7F58FD11948C95D2BC17 /* MediaRangeReaderTests.swift */,
 				DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */,
 			);
@@ -643,6 +655,8 @@
 				67BCA0591EDCB167AE975885 /* KeychainStore.swift in Sources */,
 				0E8776D9B817D16A5974F366 /* LibrarySnapshot.swift in Sources */,
 				092C34CDF26A12FA56108C74 /* LibraryView.swift in Sources */,
+				8F15D2F25DD57ED6EC962720 /* LoudnessMatcher.swift in Sources */,
+				905C25CD7F9D3ACDF993174B /* LoudnessScan.swift in Sources */,
 				67922DAE2DD7906A66D5A167 /* MPVPlaybackEngine.swift in Sources */,
 				7FB23223A612B053FE600DDA /* MainTabView.swift in Sources */,
 				260829EA73D8E3425C072856 /* MediaRangeReader.swift in Sources */,
@@ -680,6 +694,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9483C7B2B9872B7CD9474FE6 /* CatalogTests.swift in Sources */,
+				2075957475DA28F6CA817E43 /* LoudnessTests.swift in Sources */,
 				124D2C80E1730903AF21CA3E /* MediaRangeReaderTests.swift in Sources */,
 				D035766C3E8E42124230FD30 /* SeikaiTests.swift in Sources */,
 			);
@@ -690,6 +705,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3AD72A2043B011377F21E233 /* CatalogTests.swift in Sources */,
+				98F7D537A4E885AD8C5F316A /* LoudnessTests.swift in Sources */,
 				F1F7FC3EB155A53223219CA5 /* MediaRangeReaderTests.swift in Sources */,
 				52CE948B4F394DD9D376C9B1 /* SeikaiTests.swift in Sources */,
 			);
@@ -713,6 +729,8 @@
 				2DB02B02B888F5974EFFCD7F /* KeychainStore.swift in Sources */,
 				AECD2E6A7DEF36BDE6883CA9 /* LibrarySnapshot.swift in Sources */,
 				86AF7A7056AE308E549C0862 /* LibraryView.swift in Sources */,
+				A3BE9D07DCA314B73417F051 /* LoudnessMatcher.swift in Sources */,
+				1D9EB520D9F510BCBAE2CB1D /* LoudnessScan.swift in Sources */,
 				F331B9A9E955A79B46723A32 /* MPVPlaybackEngine.swift in Sources */,
 				3AFDE978958B45AF90087D91 /* MacApp.swift in Sources */,
 				385E2B68D55FBC8E8523BBA3 /* MacDisplayMatching.swift in Sources */,
@@ -1165,7 +1183,7 @@
 			repositoryURL = "https://github.com/Cufee/tv-kit.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.4.0;
+				version = 0.4.1;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

@@ -18,6 +18,7 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
     private var end: Int64 = 0 // exclusive end of the current bounded request
     private static let probe: Int64 = 1 << 20
     private var nextRange = probe
+    private let growsRanges: Bool
     private var retryBase: Int64 = 0
     private var buffer = Data()
     private var cursor = 0
@@ -28,7 +29,8 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
     private var attempts = 0
     private var transferred: UInt64 = 0
 
-    init?(url: URL, headers: [String: String], length: Int64? = nil, etag: String? = nil,
+    /// - Parameter growsRanges: Off for reading short pieces, which would mostly discard a grown range.
+    init?(url: URL, headers: [String: String], length: Int64? = nil, etag: String? = nil, growsRanges: Bool = true,
           configuration: URLSessionConfiguration = .ephemeral,
           onFailure: @escaping @MainActor @Sendable (MediaRangeReader) -> Void) {
         // The caller resolves the opaque URL against its trusted origin. Never give
@@ -50,6 +52,7 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
         request.setValue(nil, forHTTPHeaderField: "If-Range")
         self.request = request
         self.onFailure = onFailure
+        self.growsRanges = growsRanges
         // The authenticated start response pins the very same representation
         // as HEAD. Each GET still requires an exact ETag and Content-Range.
         if let length, length > 0, let etag, Self.strongTag(etag) {
@@ -142,7 +145,7 @@ final class MediaRangeReader: NSObject, URLSessionDataDelegate, @unchecked Senda
                         // Keep header and seek probes small. Grow only when mpv consumes
                         // a whole range, with one request and at most 4 MiB outstanding.
                         end = offset + min(length - offset, nextRange)
-                        nextRange = min(nextRange * 2, 4 * Self.probe)
+                        if growsRanges { nextRange = min(nextRange * 2, 4 * Self.probe) }
                         retryBase = offset
                         attempts = 0
                     } else if offset - retryBase >= Self.probe {

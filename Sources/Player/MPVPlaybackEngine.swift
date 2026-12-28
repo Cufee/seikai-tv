@@ -121,6 +121,10 @@ public final class MPVPlaybackEngine: PlaybackEngine {
     private var videoGamma: String = ""
     private var videoCodec: String?
     private var audioCodec: String?
+    private var audioStream: Int?
+    private var audioLayout: String?
+    private var cachedSeconds: Double = 0
+    private var cacheIsFull = false
 
     public var streamDetails: [String] {
         let fps = containerFPS > 0 ? "\(containerFPS.formatted(.number.precision(.fractionLength(0...3)))) fps" : nil
@@ -144,6 +148,10 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         case gamma = 14
         case cacheBufferingState = 15
         case seeking = 16
+        case audioStream = 17
+        case audioLayout = 18
+        case cachedSeconds = 19
+        case cacheIsFull = 20
     }
 
     public init() {
@@ -309,6 +317,20 @@ public final class MPVPlaybackEngine: PlaybackEngine {
             mpv_set_property_string(mpv, "pause", "no")
         }
     }
+
+    public func setGain(_ gain: Double) {
+        ensureInitialized()
+        guard let mpv else { return }
+        var gain = gain
+        mpv_set_property(mpv, "volume-gain", MPV_FORMAT_DOUBLE, &gain)
+    }
+
+    public var playingAudio: PlayingAudio? {
+        guard fileLoaded, let audioStream, let audioLayout else { return nil }
+        return PlayingAudio(stream: audioStream, layout: audioLayout)
+    }
+
+    public var bufferedSeconds: Double { !isActivePlayback ? 0 : cacheIsFull ? .infinity : cachedSeconds }
 
     public func play() {
         headphones.cancelResume()
@@ -525,6 +547,10 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         mpv_observe_property(handle, PropTag.gamma.rawValue, "video-params/gamma", MPV_FORMAT_STRING)
         mpv_observe_property(handle, PropTag.cacheBufferingState.rawValue, "cache-buffering-state", MPV_FORMAT_INT64)
         mpv_observe_property(handle, PropTag.seeking.rawValue, "seeking", MPV_FORMAT_FLAG)
+        mpv_observe_property(handle, PropTag.audioStream.rawValue, "current-tracks/audio/ff-index", MPV_FORMAT_INT64)
+        mpv_observe_property(handle, PropTag.audioLayout.rawValue, "audio-out-params/channels", MPV_FORMAT_STRING)
+        mpv_observe_property(handle, PropTag.cachedSeconds.rawValue, "demuxer-cache-duration", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(handle, PropTag.cacheIsFull.rawValue, "demuxer-cache-idle", MPV_FORMAT_FLAG)
 
         let box = Unmanaged.passRetained(MPVWakeupBox(self))
         self.wakeupBox = box
@@ -732,6 +758,19 @@ public final class MPVPlaybackEngine: PlaybackEngine {
 
         case .trackCount, .aid, .sid:
             refreshTracks()
+
+        case .audioStream:
+            audioStream = prop.format == MPV_FORMAT_INT64 ? prop.data.map { Int($0.assumingMemoryBound(to: Int64.self).pointee) } : nil
+
+        case .audioLayout:
+            audioLayout = prop.format == MPV_FORMAT_STRING
+                ? prop.data?.assumingMemoryBound(to: UnsafePointer<CChar>?.self).pointee.map { String(cString: $0) } : nil
+
+        case .cachedSeconds:
+            cachedSeconds = prop.format == MPV_FORMAT_DOUBLE ? prop.data?.assumingMemoryBound(to: Double.self).pointee ?? 0 : 0
+
+        case .cacheIsFull:
+            cacheIsFull = prop.format == MPV_FORMAT_FLAG && prop.data?.assumingMemoryBound(to: Int32.self).pointee == 1
 
         case .videoW:
             guard prop.format == MPV_FORMAT_INT64, let data = prop.data else { return }
