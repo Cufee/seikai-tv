@@ -625,6 +625,7 @@ struct CollectionView: View {
                     if loading { ProgressView() }
                 }
                 .padding(.horizontal, TVStyle.edge)
+                .tvFocusRow()
             }
             .padding(.vertical, 60)
             .frame(maxWidth: .infinity, alignment: .leading)

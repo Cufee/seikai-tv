@@ -141,7 +141,8 @@ struct ScheduleStatus: View {
                 if let failure {
                     Text(empty ? "Couldn't load the schedule. \(failure)" : "Some airings couldn't load. \(failure)")
                     // Stays through a retry, so focus keeps its place.
-                    Button(schedule.loading.isDisjoint(with: dates) ? "Try Again" : "Trying Again…") { schedule.attempt += 1 }
+                    let isRetrying = !schedule.loading.isDisjoint(with: dates)
+                    Button(isRetrying ? "Trying Again…" : "Try Again") { if !isRetrying { schedule.attempt += 1 } }
                         .tvButtonStyle(TVPillButtonStyle())
                 } else if missing {
                     ProgressView()
