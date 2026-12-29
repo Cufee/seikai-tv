@@ -89,6 +89,7 @@
 		A73AFE7A9FDBD5D2FD07A718 /* TVPlayerKitExports.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85A6A4D4B2CE63B9BBD2565 /* TVPlayerKitExports.swift */; };
 		ABB446221825D058F0F4AB0F /* AnimeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D254870F1254A787F929A8A1 /* AnimeDetailView.swift */; };
 		AECD2E6A7DEF36BDE6883CA9 /* LibrarySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9846343F0A35B786380B33BD /* LibrarySnapshot.swift */; };
+		B66F16B78DA1ADEA06D4DF5F /* TVPlayerSound in Frameworks */ = {isa = PBXBuildFile; productRef = F2B681FEA3303027316A2D8F /* TVPlayerSound */; };
 		B679ACFD8FE7441497C30CF0 /* TopShelfFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12DD7B75F4C715D81EDED6C /* TopShelfFeed.swift */; };
 		B7747CCD9A6EB7CB40D787C8 /* BuildProfileInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6793B1644228CA594C4A05A /* BuildProfileInfo.swift */; };
 		B8774004F3B9AEDE586784F2 /* SeikaiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0024C2DCC9FAFACC87E47E81 /* SeikaiClient.swift */; };
@@ -104,6 +105,7 @@
 		CC3D10BF9AA4F38249E46ABF /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAD2145E904CFF01054E4DC /* ImagePipeline.swift */; };
 		CC6D1D3296CEF2E78710B82D /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F953C70D529F59C19F499957 /* ScheduleView.swift */; };
 		D035766C3E8E42124230FD30 /* SeikaiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDB45FF7DB75A137E74FE34 /* SeikaiTests.swift */; };
+		D25E9C0D7993BD47AF2CB780 /* TVPlayerSound in Frameworks */ = {isa = PBXBuildFile; productRef = B75AF06F053D62ECCBB851DC /* TVPlayerSound */; };
 		D3099DAFD017AA8F7C8415B3 /* AnimeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D254870F1254A787F929A8A1 /* AnimeDetailView.swift */; };
 		D36B7EAD4F6B11567627FF08 /* TVTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B765B52AE7E54E9E85ED00B /* TVTabs.swift */; };
 		D36ECE52FF57718F50DA389F /* MacRemoteFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B836992A8F05ED9452BE26B /* MacRemoteFocus.swift */; };
@@ -228,6 +230,7 @@
 			files = (
 				21C7DD3709C8FD9C60107098 /* MPVKit in Frameworks */,
 				F20FA91429AD9A61C9165852 /* TVPlayerKit in Frameworks */,
+				D25E9C0D7993BD47AF2CB780 /* TVPlayerSound in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -237,6 +240,7 @@
 			files = (
 				171CE11C504CEA7934C5FB00 /* MPVKit in Frameworks */,
 				223A9E204A7173D841D9F43D /* TVPlayerKit in Frameworks */,
+				B66F16B78DA1ADEA06D4DF5F /* TVPlayerSound in Frameworks */,
 				CB1B0061BA6538F230B33037 /* AVKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -470,6 +474,7 @@
 			packageProductDependencies = (
 				0415C0B679C78D640EA99739 /* MPVKit */,
 				DEC60DD0E377806EEE692680 /* TVPlayerKit */,
+				B75AF06F053D62ECCBB851DC /* TVPlayerSound */,
 			);
 			productName = SeikaiMac;
 			productReference = 2BF413D3EA69D0F54DEBB0A3 /* Seikai.app */;
@@ -509,6 +514,7 @@
 			packageProductDependencies = (
 				CE61790940FE6F875FEA3F52 /* MPVKit */,
 				F99C0A64F9C6C1EED5203D8A /* TVPlayerKit */,
+				F2B681FEA3303027316A2D8F /* TVPlayerSound */,
 			);
 			productName = Seikai;
 			productReference = D2DC3D252EB24C65D768069A /* Seikai.app */;
@@ -1183,7 +1189,7 @@
 			repositoryURL = "https://github.com/Cufee/tv-kit.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.4.2;
+				version = 0.5.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -1194,6 +1200,11 @@
 			package = 45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */;
 			productName = MPVKit;
 		};
+		B75AF06F053D62ECCBB851DC /* TVPlayerSound */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
+			productName = TVPlayerSound;
+		};
 		CE61790940FE6F875FEA3F52 /* MPVKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 45D4E5D370D6EBE4E633806B /* XCRemoteSwiftPackageReference "MPVKit" */;
@@ -1203,6 +1214,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
 			productName = TVPlayerKit;
+		};
+		F2B681FEA3303027316A2D8F /* TVPlayerSound */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D27C63E98088052B8A06E729 /* XCRemoteSwiftPackageReference "tv-kit" */;
+			productName = TVPlayerSound;
 		};
 		F99C0A64F9C6C1EED5203D8A /* TVPlayerKit */ = {
 			isa = XCSwiftPackageProductDependency;

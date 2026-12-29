@@ -24,25 +24,14 @@ public protocol MatchedPlayer: AnyObject {
     func setGain(_ gain: Double)
 }
 
-/// How loud a video is, in LUFS and dBTP.
-struct VideoLoudness: Codable, Equatable, Sendable {
-    let integrated: Double
-    /// Never too low. Nil when unknown.
-    var peak: Double?
-
-    var gain: Double { PlaybackLoudness.gain(for: integrated, peak: peak) }
-    /// Whether a peak could raise it.
-    var needsPeak: Bool { peak == nil && integrated < PlaybackLoudness.target }
-}
-
 /// Plays every video at a similar volume, with one fixed gain each.
 ///
-/// Playback starts at the gain remembered for the file, else at the one its series was turned down by. A file that
-/// was never measured is measured while it plays, and the gain glides there once.
+/// Playback starts at the gain remembered for the file, else at its series' last one. A file that was never measured
+/// is measured while it plays, and the gain glides there.
 @MainActor
 final class LoudnessMatcher {
-    /// Half a dB a second, at four steps a second.
-    private static let step = 0.125
+    /// 3 dB a second, at four steps a second. The limiter smooths them.
+    private static let step = 0.75
 
     private(set) var isOn: Bool
     private var memory: LoudnessMemory
@@ -54,8 +43,6 @@ final class LoudnessMatcher {
     private var needsScan = false
     private var gain = 0.0
     private var target = 0.0
-    /// The track `target` was measured for.
-    private var settled: Int?
 
     /// What a measurement is kept for.
     struct Media: Equatable {
@@ -94,7 +81,6 @@ final class LoudnessMatcher {
             self.media = media
             resetGain()
         }
-        gain = min(gain, 0)
         player.setGain(gain)
     }
 
@@ -104,20 +90,14 @@ final class LoudnessMatcher {
         if playing != audio {
             stopScan()
             audio = playing
-            let known = memory.loudness(of: media, playing)
-            // A raise is safe only for the sound whose peak allowed it: another track or mix can peak higher.
-            let ceiling = max(0, known?.gain ?? 0)
-            target = min(target, ceiling)
-            // A video that was turned down keeps its gain, also through a retry and in another mix.
-            if playing.stream != settled || target >= 0 {
-                if let known {
-                    memory.save(known, of: media, playing)
-                    settle(known, playing)
-                }
-                needsScan = known?.needsPeak ?? true
+            if let known = memory.loudness(of: media, playing) {
+                memory.save(known, of: media, playing)
+                target = PlaybackLoudness.gain(for: known)
+            } else {
+                needsScan = true
             }
             // As the sound starts, the gain needs no glide.
-            gain = player.positionConfirmed ? min(gain, ceiling) : target
+            if !player.positionConfirmed { gain = target }
             player.setGain(gain)
         } else if gain != target, !player.isPaused {
             gain += min(max(target - gain, -Self.step), Self.step)
@@ -127,7 +107,9 @@ final class LoudnessMatcher {
             needsScan = false
             let scan = makeScan(file, playing, player.displayDuration)
             self.scan = scan
-            scan.start { [weak self] in self?.finish($0, media, playing) }
+            scan.start { [weak self] in self?.target = PlaybackLoudness.gain(for: $0) } completion: { [weak self] in
+                self?.finish($0, media, playing)
+            }
         }
         scan?.playbackHas(buffered: player.bufferedSeconds)
     }
@@ -152,32 +134,25 @@ final class LoudnessMatcher {
     }
 
     private func resetGain() {
-        settled = nil
         target = isOn ? media.map(memory.startGain) ?? 0 : 0
-        // A raise waits until the track and mix are known.
-        gain = min(target, 0)
+        gain = target
     }
 
-    private func settle(_ loudness: VideoLoudness, _ audio: PlayingAudio) {
-        settled = audio.stream
-        target = loudness.gain
-    }
-
-    private func finish(_ loudness: VideoLoudness?, _ media: Media, _ audio: PlayingAudio) {
+    private func finish(_ loudness: Double?, _ media: Media, _ audio: PlayingAudio) {
         scan = nil
         guard let loudness else {
             playbackLog.info("loudness not measured, gain stays \(self.target, format: .fixed(precision: 1)) dB")
             return
         }
         memory.save(loudness, of: media, audio)
-        settle(loudness, audio)
-        playbackLog.info("loudness \(loudness.integrated, format: .fixed(precision: 1)) LUFS, peak \(loudness.peak ?? .nan, format: .fixed(precision: 1)) dBTP, gain \(self.gain, format: .fixed(precision: 1)) to \(self.target, format: .fixed(precision: 1)) dB")
+        target = PlaybackLoudness.gain(for: loudness)
+        playbackLog.info("loudness \(loudness, format: .fixed(precision: 1)) LUFS, gain \(self.gain, format: .fixed(precision: 1)) to \(self.target, format: .fixed(precision: 1)) dB")
     }
 }
 
 /// A measurement in progress.
 protocol LoudnessScanning: Sendable {
-    func start(completion: @escaping @MainActor (VideoLoudness?) -> Void)
+    func start(estimate: @escaping @MainActor (Double) -> Void, completion: @escaping @MainActor (Double?) -> Void)
     func playbackHas(buffered seconds: Double)
     func cancel()
 }
@@ -188,8 +163,6 @@ extension LoudnessScan: LoudnessScanning {}
 private struct LoudnessMemory {
     private struct Entry: Codable {
         let key: String, loudness: Double
-        var peak: Double?
-        var value: VideoLoudness { VideoLoudness(integrated: loudness, peak: peak) }
     }
     private static let key = "playback.loudness"
     private static let limit = 400
@@ -202,20 +175,20 @@ private struct LoudnessMemory {
         entries = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
     }
 
-    func loudness(of media: LoudnessMatcher.Media, _ audio: PlayingAudio) -> VideoLoudness? {
-        entries.last { $0.key == Self.fileKey(media, audio) }?.value
+    func loudness(of media: LoudnessMatcher.Media, _ audio: PlayingAudio) -> Double? {
+        entries.last { $0.key == Self.fileKey(media, audio) }?.loudness
     }
 
-    /// Before the track is known. A series doesn't tell a new episode's peak, so it can't raise one.
+    /// Before the track is known.
     func startGain(of media: LoudnessMatcher.Media) -> Double {
-        if let file = entries.last(where: { $0.key.hasPrefix(Self.fileKey(media)) }) { return file.value.gain }
-        return min(0, entries.last { $0.key == Self.seriesKey(media) }?.value.gain ?? 0)
+        let entry = entries.last { $0.key.hasPrefix(Self.fileKey(media)) } ?? entries.last { $0.key == Self.seriesKey(media) }
+        return entry.map { PlaybackLoudness.gain(for: $0.loudness) } ?? 0
     }
 
-    mutating func save(_ loudness: VideoLoudness, of media: LoudnessMatcher.Media, _ audio: PlayingAudio) {
+    mutating func save(_ loudness: Double, of media: LoudnessMatcher.Media, _ audio: PlayingAudio) {
         for key in [Self.fileKey(media, audio), Self.seriesKey(media)] {
             entries.removeAll { $0.key == key }
-            entries.append(Entry(key: key, loudness: loudness.integrated, peak: loudness.peak))
+            entries.append(Entry(key: key, loudness: loudness))
         }
         entries.removeFirst(max(0, entries.count - Self.limit))
         defaults.set(try? JSONEncoder().encode(entries), forKey: Self.key)

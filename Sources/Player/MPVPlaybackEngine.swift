@@ -2,6 +2,7 @@ import AVFoundation
 import CoreMedia
 import Foundation
 import QuartzCore
+import TVPlayerSound
 import os
 #if canImport(Libmpv)
 import Libmpv
@@ -319,10 +320,7 @@ public final class MPVPlaybackEngine: PlaybackEngine {
     }
 
     public func setGain(_ gain: Double) {
-        ensureInitialized()
-        guard let mpv else { return }
-        var gain = gain
-        mpv_set_property(mpv, "volume-gain", MPV_FORMAT_DOUBLE, &gain)
+        MPVSound.level.set(decibels: gain)
     }
 
     public var playingAudio: PlayingAudio? {
@@ -498,6 +496,9 @@ public final class MPVPlaybackEngine: PlaybackEngine {
         // crashes the app the next time the Mac's sound devices change.
         setOption(handle, "ao", "avfoundation")
         #endif
+        // The volume is levelled between mpv and the system, in float samples only.
+        MPVSound.start()
+        setOption(handle, "audio-format", "float")
         // Tell libmpv's ao_audiounit NOT to set AVAudioSessionCategoryOptionMixWithOthers (which it does
         // whenever audio-exclusive=no). MixWithOthers disqualifies the app from tvOS Now Playing ownership,
         // causing Bluetooth/AirPods play/pause buttons to resume background music instead of controlling Seikai.

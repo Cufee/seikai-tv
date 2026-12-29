@@ -37,7 +37,7 @@ struct SettingsView: View {
                         selection: Binding(get: { appState.playbackRate }, set: { appState.setPlaybackRate($0) }),
                         options: [0.75, 1.0, 1.25, 1.5, 2.0].map { ($0, $0 == 1 ? "Normal" : TVFormat.rate($0)) }
                     )
-                    SettingsToggle("Level Volume", detail: "Plays every video at a similar volume, without changing its dynamics.",
+                    SettingsToggle("Level Volume", detail: "Plays every video at a similar volume.",
                                    isOn: $state.levelsVolume)
                 }
 

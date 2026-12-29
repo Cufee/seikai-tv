@@ -20,9 +20,6 @@ final class LoudnessScan: @unchecked Sendable {
     /// as long, were off by up to 4 dB, and the first five minutes alone by up to 9 dB.
     private static let count = 24
     private static let seconds = 5.0
-    /// Excerpts miss a video's highest peak. With one every 20 s, simulations with 16 films missed it by less than
-    /// 4 dB in 97% of tries, and never by the 5 dB that would clip.
-    private static let peakSpacing = 20.0, peakMargin = 4.0
     /// Seconds playback must have buffered for the scan to start an excerpt, and to keep its request.
     private static let enough = 20.0, low = 10.0
 
@@ -46,24 +43,31 @@ final class LoudnessScan: @unchecked Sendable {
         self.duration = duration
     }
 
-    /// Evenly spread, without the opening seconds and the credits' end.
-    static func starts(duration: Double) -> [Double] {
+    /// In reading order, without the opening seconds and the credits' end. Each group but the last ends in an estimate.
+    ///
+    /// The first group already covers the whole file: in simulations with 22 films and videos it came within 3.1 dB in
+    /// 90% of tries, and with the second within 2.2 dB.
+    static func starts(duration: Double) -> [[Double]] {
         let first = duration * 0.05, span = duration * 0.87
-        guard span > seconds else { return [0] }
+        guard span > seconds else { return [[0]] }
         let count = min(count, Int(span / seconds))
-        return (0..<count).map { first + span * (Double($0) + 0.5) / Double(count) - seconds / 2 }
+        let starts = (0..<count).map { first + span * (Double($0) + 0.5) / Double(count) - seconds / 2 }
+        // A short file is read soon enough, and a few excerpts of it say too little.
+        guard count == Self.count else { return [starts] }
+        return [{ $0 % 6 == 3 }, { $0 % 6 == 0 }, { $0 % 3 != 0 }].map { isInGroup in
+            starts.indices.filter(isInGroup).map { starts[$0] }
+        }
     }
 
-    /// More excerpts for a video that may be raised, over all of it: openings and endings are often the loudest.
-    static func peakStarts(duration: Double) -> [Double] {
-        let count = max(1, Int(max(Double(count), duration / peakSpacing)))
-        return (0..<count).map { max(0, duration * (Double($0) + 0.5) / Double(count) - seconds / 2) }
-    }
-
-    /// Calls back with nil when the file can't be measured. Never after `cancel()`.
-    func start(completion: @escaping @MainActor (VideoLoudness?) -> Void) {
+    /// Calls `estimate` as it learns more, then `completion`, which gets nil when the file can't be measured. Neither is
+    /// called after `cancel()`. Both get the loudness in LUFS.
+    func start(estimate: @escaping @MainActor (Double) -> Void, completion: @escaping @MainActor (Double?) -> Void) {
         DispatchQueue(label: "seikai.loudness", qos: .utility).async { [self] in
-            let loudness = measure()
+            let loudness = measure { early in
+                Task { @MainActor in
+                    if !condition.withLock({ cancelled }) { estimate(early) }
+                }
+            }
             Task { @MainActor in
                 if !condition.withLock({ cancelled }) { completion(loudness) }
             }
@@ -94,11 +98,10 @@ final class LoudnessScan: @unchecked Sendable {
         }
     }
 
-    private func measure() -> VideoLoudness? {
+    private func measure(estimate: (Double) -> Void) -> Double? {
         var meter: LoudnessMeter?
-        let first = Self.starts(duration: duration)
-        var starts = first
-        var integrated: Double?
+        let groups = Self.starts(duration: duration)
+        let starts = groups.flatMap(\.self), estimates = [groups[0].count, groups.prefix(2).joined().count]
         var next = 0
         // Tries that got nowhere. A seek by the viewer also ends one, since playback then needs the connection.
         var failures = 0
@@ -116,21 +119,11 @@ final class LoudnessScan: @unchecked Sendable {
                 measured?.endExcerpt()
                 meter = measured
                 next += 1
-                // The rest is only for the peak: it would count the opening and the ending too much.
-                if next == first.count { integrated = meter?.integrated }
-                guard let integrated else { continue }
-                var loudness = VideoLoudness(integrated: integrated, peak: meter?.truePeak.map { $0 + Self.peakMargin })
-                // Less than 1 dB isn't worth the reading.
-                if loudness.gain < 1 {
-                    loudness.peak = max(loudness.peak ?? 0, PlaybackLoudness.ceiling)
-                    return loudness
-                }
-                if next > first.count, next == starts.count { return loudness }
-                if starts.count == first.count { starts += Self.peakStarts(duration: duration) }
+                if next < starts.count, estimates.contains(next), let early = meter?.integrated { estimate(early) }
             }
-            if next == starts.count { return nil }
+            if next == starts.count { return meter?.integrated }
         }
-        return integrated.map { VideoLoudness(integrated: $0) }
+        return nil
     }
 
     private func open() -> AudioExcerpts? {

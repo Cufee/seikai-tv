@@ -12,7 +12,7 @@ final class LoudnessTests: XCTestCase {
         scans = []
     }
 
-    func testMeasuredGainArrivesSlowlyThenHoldsThroughRetries() throws {
+    func testTheGainFollowsTheEstimateThenTheMeasurement() throws {
         let matcher = makeMatcher(), player = FakePlayer()
         start("a/1:1", series: "1", matcher, player)
         XCTAssertEqual(player.gain, 0)
@@ -21,83 +21,62 @@ final class LoudnessTests: XCTestCase {
         XCTAssertEqual(scans.count, 0, "nothing has played yet")
         player.play("stereo")
         matcher.update(player)
-        try XCTUnwrap(scans.first).finish(-14, 0)
+        try XCTUnwrap(scans.first).estimate(-29)
         matcher.update(player)
-        XCTAssertEqual(player.gain, -0.125)
+        XCTAssertEqual(player.gain, 0.75)
         player.isPaused = true
         matcher.update(player)
-        XCTAssertEqual(player.gain, -0.125)
+        XCTAssertEqual(player.gain, 0.75)
         player.isPaused = false
         glide(matcher, player)
-        XCTAssertEqual(player.gain, -6)
+        XCTAssertEqual(player.gain, 9)
+        scans[0].finish(-27.7)
+        glide(matcher, player)
+        XCTAssertEqual(player.gain, 7.7, accuracy: 0.001)
 
-        // The stream failed, and the same file loads again. The sound comes back in another mix.
+        // The stream failed, and the same file loads again.
         matcher.stop()
-        player.positionConfirmed = false
         player.gain = 0
         start("a/1:1", series: "1", matcher, player)
-        XCTAssertEqual(player.gain, -6)
-        player.play("5.1")
+        XCTAssertEqual(player.gain, 7.7, accuracy: 0.001)
+        player.play("stereo")
         glide(matcher, player)
+        XCTAssertEqual(player.gain, 7.7, accuracy: 0.001)
         XCTAssertEqual(scans.count, 1)
-        XCTAssertEqual(player.gain, -6)
     }
 
-    func testAQuietVideoIsRaisedAsFarAsItsPeakAllowsAndOnlyInTheMeasuredSound() throws {
+    func testARetryBeforeTheMeasurementEndedKeepsTheEstimateAndMeasuresAgain() throws {
         let matcher = makeMatcher(), player = FakePlayer()
         start("a/1:1", series: "1", matcher, player)
-        player.play("5.1")
-        matcher.update(player)
-        try XCTUnwrap(scans.last).finish(-30, -8)
-        glide(matcher, player)
-        XCTAssertEqual(player.gain, 7)
-
-        // Headphones: the stereo mix may peak higher, so the raise ends at once and the mix is measured.
         player.play("stereo")
         matcher.update(player)
-        XCTAssertEqual(player.gain, 0)
-        try XCTUnwrap(scans.last).finish(-27, -4)
+        try XCTUnwrap(scans.first).estimate(-14)
         glide(matcher, player)
-        XCTAssertEqual(player.gain, 3)
-        player.play("5.1")
-        glide(matcher, player)
-        XCTAssertEqual(player.gain, 7)
+        matcher.stop()
+        start("a/1:1", series: "1", matcher, player)
+        XCTAssertEqual(player.gain, -6)
+        player.play("stereo")
+        matcher.update(player)
         XCTAssertEqual(scans.count, 2)
-
-        // A retry plays its first moment unraised, until the player says which sound it is.
-        start("a/1:1", series: "1", matcher, player)
-        XCTAssertEqual(player.gain, 0)
-        player.playingAudio = PlayingAudio(stream: 1, layout: "stereo")
-        matcher.update(player)
-        XCTAssertEqual(player.gain, 3)
-        player.playingAudio = PlayingAudio(stream: 1, layout: "7.1")
-        matcher.update(player)
-        XCTAssertEqual(player.gain, 0)
-        start("a/1:1", series: "1", matcher, player)
-        player.play("stereo", stream: 2)
-        matcher.update(player)
-        XCTAssertEqual(player.gain, 0)
-        XCTAssertEqual(scans.count, 3)
-
-        // Nobody knows the next episode's peak yet.
-        start("a/1:2", series: "1", matcher, player)
-        XCTAssertEqual(player.gain, 0)
+        scans[1].finish(nil)
+        glide(matcher, player)
+        XCTAssertEqual(player.gain, -6)
     }
 
     func testTheNextEpisodeStartsAtItsSeriesAndKnownFilesAtTheirOwn() throws {
         let player = FakePlayer()
         var matcher = makeMatcher()
-        for (file, loudness) in [("a/1:1", -14.0), ("a/1:2", -18)] {
+        for (file, loudness) in [("a/1:1", -14.0), ("a/1:2", -26)] {
             start(file, series: "1", matcher, player)
             player.play("stereo")
             matcher.update(player)
-            try XCTUnwrap(scans.last).finish(loudness, 0)
+            try XCTUnwrap(scans.last).finish(loudness)
             matcher.stop()
         }
         // As after a new launch.
         matcher = makeMatcher()
         start("a/1:3", series: "1", matcher, player)
-        XCTAssertEqual(player.gain, -2)
+        XCTAssertEqual(player.gain, 6)
         start("a/1:1", series: "1", matcher, player)
         XCTAssertEqual(player.gain, -6)
         player.play("stereo")
@@ -113,36 +92,48 @@ final class LoudnessTests: XCTestCase {
         XCTAssertEqual(player.gain, 0)
     }
 
-    func testAnotherTrackIsMeasuredOnItsOwn() throws {
+    func testEveryTrackAndMixIsMeasuredOnItsOwn() throws {
         let matcher = makeMatcher(), player = FakePlayer()
         start("a/1:1", series: "1", matcher, player)
-        player.play("stereo")
+        player.play("5.1")
         matcher.update(player)
-        player.play("stereo", stream: 2)
+        player.play("5.1", stream: 2)
         matcher.update(player)
         XCTAssertEqual(scans.map(\.cancelled), [true, false])
-        try XCTUnwrap(scans.last).finish(-15, 0)
+        scans[1].finish(-15)
         glide(matcher, player)
         XCTAssertEqual(player.gain, -5)
+
+        // Headphones: the last gain stays until the stereo mix is measured.
+        player.play("stereo", stream: 2)
+        glide(matcher, player)
+        XCTAssertEqual(player.gain, -5)
+        scans[2].finish(-21)
+        glide(matcher, player)
+        XCTAssertEqual(player.gain, 1)
+        player.play("5.1", stream: 2)
+        glide(matcher, player)
+        XCTAssertEqual(player.gain, -5)
+        XCTAssertEqual(scans.count, 3)
+
+        // The file loads again: the gain is that of the sound that comes, before any of it plays.
+        start("a/1:1", series: "1", matcher, player)
+        player.playingAudio = PlayingAudio(stream: 2, layout: "stereo")
+        matcher.update(player)
+        XCTAssertEqual(player.gain, 1)
     }
 
-    func testMeasurementsWithoutAPeakAreRepeatedOnlyForQuietVideos() throws {
-        // As version 1.0 with TV Kit 0.4.1 saved them.
-        defaults.set(Data(#"[{"key":"file:a/1:1#1:stereo","loudness":-14},{"key":"file:a/1:2#1:stereo","loudness":-28}]"#.utf8),
+    func testMeasurementsOfEarlierVersionsCount() {
+        defaults.set(Data(#"[{"key":"file:a/1:1#1:stereo","loudness":-14},{"key":"file:a/1:2#1:stereo","loudness":-28,"peak":-3}]"#.utf8),
                      forKey: "playback.loudness")
         let matcher = makeMatcher(), player = FakePlayer()
-        start("a/1:1", series: "1", matcher, player)
-        player.play("stereo")
-        matcher.update(player)
-        XCTAssertEqual(player.gain, -6)
+        for (file, gain) in [("a/1:1", -6.0), ("a/1:2", 8)] {
+            start(file, series: "1", matcher, player)
+            player.play("stereo")
+            matcher.update(player)
+            XCTAssertEqual(player.gain, gain)
+        }
         XCTAssertEqual(scans.count, 0)
-        start("a/1:2", series: "1", matcher, player)
-        player.play("stereo")
-        glide(matcher, player)
-        XCTAssertEqual(player.gain, 0)
-        try XCTUnwrap(scans.first).finish(-28, -12)
-        glide(matcher, player)
-        XCTAssertEqual(player.gain, 8)
     }
 
     func testTurningItOffAndOnChangesThePlayingVideoAtOnce() throws {
@@ -153,7 +144,7 @@ final class LoudnessTests: XCTestCase {
         matcher.setOn(false, on: player)
         XCTAssertEqual(scans.map(\.cancelled), [true])
         matcher.setOn(true, on: player)
-        try XCTUnwrap(scans.last).finish(-14, 0)
+        try XCTUnwrap(scans.last).finish(-14)
         glide(matcher, player)
         XCTAssertEqual(player.gain, -6)
 
@@ -178,35 +169,34 @@ final class LoudnessTests: XCTestCase {
     }
 
     func testExcerptsSpreadOverTheWholeFile() {
-        let starts = LoudnessScan.starts(duration: 1440)
+        let groups = LoudnessScan.starts(duration: 1440)
+        let starts = groups.joined().sorted()
         XCTAssertEqual(starts.count, 24)
         XCTAssertGreaterThanOrEqual(starts[0], 72)
         XCTAssertLessThanOrEqual(starts[23] + 5, 1440 * 0.92)
         XCTAssertEqual(Set(zip(starts, starts.dropFirst()).map { ($1 - $0).rounded() }), [52])
+        // The first estimate already hears all of the file.
+        XCTAssertEqual(groups.map(\.count), [4, 4, 16])
+        XCTAssertEqual(Set(zip(groups[0], groups[0].dropFirst()).map { ($1 - $0).rounded() }), [313])
         // Too short for all of them: no second is measured twice.
         let short = LoudnessScan.starts(duration: 60)
-        XCTAssertEqual(short.count, 10)
-        XCTAssertGreaterThanOrEqual(short[1] - short[0], 5)
-        XCTAssertEqual(LoudnessScan.starts(duration: 3), [0])
-    }
-
-    func testPeaksAreReadFromTheOpeningToTheEnd() {
-        let starts = LoudnessScan.peakStarts(duration: 1440)
-        XCTAssertEqual(starts.count, 72)
-        XCTAssertLessThan(starts[0], 20)
-        XCTAssertGreaterThan(starts[71] + 5, 1420)
+        XCTAssertEqual(short.map(\.count), [10])
+        XCTAssertGreaterThanOrEqual(short[0][1] - short[0][0], 5)
+        XCTAssertEqual(LoudnessScan.starts(duration: 3), [[0]])
     }
 
     /// A 220 Hz tone from FFmpeg's `sine`, which its own `ebur128` filter reads as -22 LUFS.
     func testScanReadsAFile() async throws {
         guard let folder = ProcessInfo.processInfo.environment["SEIKAI_FIXTURES"] else { throw XCTSkip("Needs clips") }
         for name in ["end.mp4", "end.mkv"] {
-            let scan = LoudnessScan(file: .init(url: URL(fileURLWithPath: "\(folder)/\(name)")), stream: 1, layout: "stereo", duration: 120)
+            let scan = LoudnessScan(file: .init(url: URL(fileURLWithPath: "\(folder)/\(name)")), stream: 1, layout: "stereo", duration: 140)
             scan.playbackHas(buffered: .infinity)
-            let loudness = await withCheckedContinuation { done in scan.start { done.resume(returning: $0) } }
-            XCTAssertEqual(try XCTUnwrap(loudness).integrated, -22, accuracy: 0.1)
-            // -18 dBTP in mono, 3 dB less in each of two channels, and the margin for what excerpts miss.
-            XCTAssertEqual(try XCTUnwrap(loudness?.peak), -17, accuracy: 0.3)
+            var early: Double?
+            let loudness = await withCheckedContinuation { done in
+                scan.start { early = early ?? $0 } completion: { done.resume(returning: $0) }
+            }
+            XCTAssertEqual(try XCTUnwrap(early), -22, accuracy: 0.1)
+            XCTAssertEqual(try XCTUnwrap(loudness), -22, accuracy: 0.1)
         }
     }
 
@@ -246,10 +236,15 @@ private final class FakePlayer: MatchedPlayer {
 }
 
 private final class FakeScan: LoudnessScanning, @unchecked Sendable {
-    private var completion: (@MainActor (VideoLoudness?) -> Void)?
+    private var onEstimate: (@MainActor (Double) -> Void)?
+    private var completion: (@MainActor (Double?) -> Void)?
     private(set) var cancelled = false
-    func start(completion: @escaping @MainActor (VideoLoudness?) -> Void) { self.completion = completion }
+    func start(estimate: @escaping @MainActor (Double) -> Void, completion: @escaping @MainActor (Double?) -> Void) {
+        onEstimate = estimate
+        self.completion = completion
+    }
     func playbackHas(buffered seconds: Double) {}
     func cancel() { cancelled = true }
-    @MainActor func finish(_ loudness: Double, _ peak: Double?) { completion?(VideoLoudness(integrated: loudness, peak: peak)) }
+    @MainActor func estimate(_ loudness: Double) { onEstimate?(loudness) }
+    @MainActor func finish(_ loudness: Double?) { completion?(loudness) }
 }
